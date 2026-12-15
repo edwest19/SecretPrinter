@@ -39,6 +39,12 @@
 // added by Claude (Anthropic model, Claude Opus 5.5) at the direction of Edwin
 // West, 2026-10-22, for REQ-RES-011. Reviewed by a human before merge.
 //
+// Tests that a watch which finds its answer's lifetime over, with no question
+// asked in it, asks before holding the printer unreachable, added by Claude
+// (Anthropic model, Claude Opus 5.5) at the direction of Edwin West,
+// 2026-12-15, for REQ-RES-008, before the code. Reviewed by a human before
+// merge.
+//
 // Purpose:
 //   Holds the watch to two things: that it actually asks, and that it only
 //   speaks when something changed.
@@ -439,6 +445,138 @@ internal static class PrinterWatchTests
 
             await Task.Delay(10).ConfigureAwait(false);
         }
+    }
+
+    // ---- A record that ran out with no question asked (REQ-RES-008) ----------
+    //
+    // Added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), before the
+    // code. A build of 795175f on FIOS-STB-01 withdrew the printer for up to
+    // four seconds after each client-side wait: the watch started from a
+    // startup answer whose 10-second lifetime was over, and held the printer
+    // unreachable without asking it. See
+    // docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md.
+
+    /// <summary>
+    /// Runs a watch whose lookup is <paramref name="lookup"/> and whose first
+    /// wait moves the clock on by <paramref name="oversleep"/> beyond what was
+    /// asked; every later wait lasts until the test stops the watch. Records
+    /// what happened, in order: "asked", "reachable" and "unreachable".
+    /// </summary>
+    private static async Task<(List<string> Events, RecordingLog Log, PrinterReachability State)> RunLateAsync(
+        TestClock clock,
+        ResolvedPrinter first,
+        TimeSpan oversleep,
+        Func<ResolvedPrinter?> lookup,
+        Func<ConcurrentQueue<string>, PrinterReachability, bool> done)
+    {
+        var log = new RecordingLog();
+        var reachability = new PrinterReachability(first, clock, () => 0.0);
+        var events = new ConcurrentQueue<string>();
+        int waits = 0;
+        using var stop = new CancellationTokenSource();
+
+        var watch = new PrinterWatch(
+            reachability,
+            _ =>
+            {
+                events.Enqueue("asked");
+                return lookup() is { } answer
+                    ? Task.FromResult(answer)
+                    : throw new PrinterResolutionException("silent, for the test");
+            },
+            log,
+            clock,
+            (wait, token) =>
+            {
+                if (Interlocked.Increment(ref waits) == 1)
+                {
+                    clock.MoveTo(clock.GetUtcNow() + wait + oversleep);
+                    return Task.CompletedTask;
+                }
+
+                return Task.Delay(Timeout.Infinite, token);
+            },
+            (reachable, _) =>
+            {
+                events.Enqueue(reachable ? "reachable" : "unreachable");
+                return Task.CompletedTask;
+            });
+
+        Task watching = watch.WatchAsync(stop.Token);
+        await WaitUntilAsync(() => done(events, reachability), "the watch reaching the point tested")
+            .ConfigureAwait(false);
+        await stop.CancelAsync().ConfigureAwait(false);
+        await watching.ConfigureAwait(false);
+
+        return ([.. events], log, reachability);
+    }
+
+    [TestCase("A watch that starts from an answer whose lifetime is over asks first, and an answer leaves the printer offered with nothing logged")]
+    [Requirement("REQ-RES-008")]
+    public static async Task Expired_at_start_and_answered_keeps_the_printer_offered()
+    {
+        // As on FIOS-STB-01 on 2026-12-15: an answer believed for 10 seconds,
+        // 39 seconds old when the watch starts.
+        var clock = new TestClock(Start + TimeSpan.FromSeconds(39));
+
+        (List<string> events, RecordingLog log, PrinterReachability state) = await RunLateAsync(
+            clock,
+            Answer(Start) with { Ttl = 10 },
+            TimeSpan.Zero,
+            () => Answer(clock.GetUtcNow()) with { Ttl = 10 },
+            (events, reachability) => events.Contains("asked") && reachability.RecordExpiresAt > clock.GetUtcNow())
+            .ConfigureAwait(false);
+
+        Assert.Equal("asked", events[0], "the printer is asked first");
+        Assert.False(events.Contains("unreachable") || events.Contains("reachable"),
+            $"and neither withdrawn nor offered again: {string.Join(", ", events)}");
+        Assert.True(state.IsReachable, "it answered, so it is held reachable");
+        Assert.Equal(0, log.Lines.Count, "nothing changed, so nothing is logged");
+    }
+
+    [TestCase("A watch that starts from an answer whose lifetime is over holds the printer unreachable only once the question it asks goes unanswered")]
+    [Requirement("REQ-RES-008")]
+    public static async Task Expired_at_start_and_unanswered_withdraws_after_asking()
+    {
+        var clock = new TestClock(Start + TimeSpan.FromSeconds(39));
+
+        (List<string> events, RecordingLog log, PrinterReachability state) = await RunLateAsync(
+            clock,
+            Answer(Start) with { Ttl = 10 },
+            TimeSpan.Zero,
+            () => null,
+            (events, _) => events.Contains("unreachable"))
+            .ConfigureAwait(false);
+
+        Assert.Equal("asked", events[0], "the printer is asked before any verdict");
+        Assert.Equal(1, events.FindAll(e => e == "unreachable").Count, "and withdrawn once, when it does not answer");
+        Assert.False(state.IsReachable, "it did not answer, so it is held unreachable");
+        Assert.Equal(1, log.Lines.FindAll(line => line.Contains("Printer unreachable", StringComparison.Ordinal)).Count,
+            "the loss is logged once");
+    }
+
+    [TestCase("A watch that wakes after its answer's lifetime is over, having asked nothing in it, asks first")]
+    [Requirement("REQ-RES-008")]
+    public static async Task Woken_late_asks_before_any_verdict()
+    {
+        // The first wait, for the reconfirmation at 96 s, ends 100 s late: at
+        // 196 s, past the 120 s lifetime, with no question asked in it, as
+        // after a machine that slept.
+        var clock = new TestClock(Start);
+
+        (List<string> events, RecordingLog log, PrinterReachability state) = await RunLateAsync(
+            clock,
+            Answer(Start),
+            TimeSpan.FromSeconds(100),
+            () => Answer(clock.GetUtcNow()),
+            (events, reachability) => events.Contains("asked") && reachability.RecordExpiresAt > clock.GetUtcNow())
+            .ConfigureAwait(false);
+
+        Assert.Equal("asked", events[0], "the printer is asked first");
+        Assert.False(events.Contains("unreachable") || events.Contains("reachable"),
+            $"and neither withdrawn nor offered again: {string.Join(", ", events)}");
+        Assert.True(state.IsReachable, "it answered, so it is held reachable");
+        Assert.Equal(0, log.Lines.Count, "nothing changed, so nothing is logged");
     }
 
     [TestCase("A job's answer wakes the watch and moves its next query")]
