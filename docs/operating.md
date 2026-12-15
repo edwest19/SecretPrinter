@@ -1278,6 +1278,29 @@ doing so through as many restarts as you give it. On 2026-09-19 this cost an
 evening's measurement: a fix was built, tested and pushed, the service was
 restarted several times, and every restart ran the previous day's code.
 
+**Not over a release.** If `C:\Program Files\SecretPrinter` holds a release,
+which is self-contained, do not use the `dotnet publish` below. It writes a
+framework-dependent build over the release and removes nothing. On
+FIOS-STB-01 on 2026-12-15, the service in a folder left like that did not
+start: Windows waited 30 seconds for it twice and gave up, and the service
+logged nothing
+([the finding](findings/2026-12-15-behind-the-access-point-the-printer-answered-the-probe-and-not-the-service.md)).
+Instead, build a folder the way a release is built, into a new folder outside
+the clone, then replace the installed folder with it:
+
+```powershell
+cd <repo>; .\publish-release.ps1 -OutputDirectory <new folder>
+```
+```powershell
+# Run as Administrator.
+Stop-Service SecretPrinter; Remove-Item "C:\Program Files\SecretPrinter" -Recurse -Force; Copy-Item <new folder> "C:\Program Files\SecretPrinter" -Recurse; Start-Service SecretPrinter
+```
+
+Run that way the same day, the folder started at once. (Added 2026-12-15 by
+Claude, Claude Opus 5.5, after giving the command below for a release
+install.) The steps below are for a folder that was itself published from
+source.
+
 Stop the service first. Its files are locked while it runs, and the publish
 fails part-written rather than cleanly.
 
