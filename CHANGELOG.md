@@ -63,6 +63,18 @@ Opus 5.5; it becomes the next version's entry when one is made.)
 - **Why:** Edwin West decided on 2026-12-15 to connect the printer to the
   client network by cable and make the machine's Wi-Fi the client side
   (`docs/findings/2026-12-15-the-printer-stopped-answering-while-its-network-answered.md`).
+- **The printer is asked by unicast** (REQ-RES-014). Every question is sent
+  from a socket of its own, bound to the printer-side address on a port
+  Windows chooses, with the unicast-response bit set, and the printer answers
+  it by unicast (RFC 6762 §6.7). A lookup takes only an answer that reached
+  that socket, from port 5353, from the printer-side network, with its
+  question's identifier (REQ-RES-012, changed). The socket on port 5353 only
+  hears what the printer multicasts on its own (REQ-RES-011). Such answers
+  carry a TTL of 10 seconds, so while the printer is reachable the service
+  asks it about every 8 seconds. Until now the questions went from port 5353
+  and only a multicast answer was taken, and behind an access point that does
+  not pass IPv4 multicast the printer was never found
+  (`docs/findings/2026-12-15-behind-the-access-point-the-printer-answered-the-probe-and-not-the-service.md`).
 - **Shown by tests only.** No build carrying this has run on a network.
 
 ## [0.6.0] - 2026-10-30

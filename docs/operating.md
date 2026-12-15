@@ -28,6 +28,10 @@ the corrected sentence under Uninstalling — added by Claude (Anthropic model,
 Claude Opus 5) at the direction of Edwin West, 2026-09-18. Reviewed by a human
 before merge.*
 
+*The paragraph under "1. Allow inbound mDNS" on the printer's unicast answers,
+for REQ-RES-014, added by Claude (Anthropic model, Claude Opus 5.5) at the
+direction of Edwin West, 2026-12-15. Reviewed by a human before merge.*
+
 *Corrected by Claude (Anthropic model, Claude Opus 5) at the direction of Edwin
 West, 2026-09-21, from measurements on FIOS-STB-01: `LocalService` moved from
 unverified to verified; the service install rewritten around the two things that
@@ -624,6 +628,24 @@ New-NetFirewallRule -DisplayName "SecretPrinter mDNS" `
     -Program "C:\Program Files\SecretPrinter\SecretPrinter.Service.exe" `
     -Profile Private -Action Allow
 ```
+
+**The printer's answers to the service's questions do not come to port
+5353.** Since REQ-RES-014 each question is asked from a socket on a port
+Windows chooses, and the printer answers it by unicast to that port. The rule
+above does not cover that port. Windows Firewall has a setting on each profile,
+"Allow unicast response" (`AllowUnicastResponseToMulticast`), that lets in
+unicast answers to a multicast the machine has just sent; it must not be
+`False` on the printer-side network's profile. Check it:
+
+```powershell
+Get-NetFirewallProfile | Format-Table Name, Enabled, AllowUnicastResponseToMulticast -AutoSize
+```
+
+On FIOS-STB-01 on 2026-12-15 the probe, which asks the same way, was answered
+through the firewall; whether the service's own questions are answered through
+it has not yet been run. If the log says the printer did not answer while the
+probe gets answers, read this setting first. (Paragraph added 2026-12-15 by
+Claude, Claude Opus 5.5.)
 
 ### 2. Allow inbound IPP
 

@@ -41,6 +41,13 @@
 // docs/findings/2026-10-26-a-lookup-takes-only-a-multicast-response-from-port-5353.md.
 // Reviewed by a human before merge.
 //
+// ServiceReply sent by unicast to the printer-side address with the question's
+// identifier, every resolver given a socket to ask from, and the two reopen
+// tests changed so that questions go out on a socket of their own while the
+// reopen still replaces the socket on port 5353, by Claude (Anthropic model,
+// Claude Opus 5.5) at the direction of Edwin West, 2026-12-15, for
+// REQ-RES-014. Reviewed by a human before merge.
+//
 // Purpose:
 //   Verifies decisions ServiceHost makes that can be checked without opening a
 //   socket: which interfaces each of its two mDNS sockets joins, how each job's
@@ -109,11 +116,11 @@ internal static class ServiceHostTests
     /// <paramref name="port"/>, the TXT strings given, and an A record for the host.
     /// </summary>
     private static MdnsDatagram ServiceReply(
-        DnsName instance, string host, ushort port, string address, IReadOnlyList<string> txt)
+        DnsName instance, string host, ushort port, string address, IReadOnlyList<string> txt, ushort id)
     {
         DnsName hostName = DnsName.Parse(host);
 
-        var builder = new DnsResponseBuilder()
+        var builder = new DnsResponseBuilder(id)
             .AddAnswer(new OutgoingRecord(instance, DnsRecordType.Srv, 120, true,
                 new SrvPayload(0, 0, port, hostName)));
 
@@ -127,10 +134,11 @@ internal static class ServiceHostTests
                 new AddressPayload(IPAddress.Parse(address))))
             .Build();
 
-        // Sent to the mDNS group from port 5353, as the printer answers the
-        // service's questions; a lookup takes nothing else (REQ-RES-012).
+        // Sent by unicast to the printer-side address from port 5353, with the
+        // question's identifier, as the printer answers a question asked from
+        // another port (RFC 6762 s6.7; REQ-RES-012, REQ-RES-014).
         return new MdnsDatagram(
-            payload, new IPEndPoint(IPAddress.Parse(address), 5353), Printer.Index, Printer, MdnsSocket.MulticastGroup);
+            payload, new IPEndPoint(IPAddress.Parse(address), 5353), Printer.Index, Printer, Printer.Address);
     }
 
     /// <summary>
@@ -149,11 +157,11 @@ internal static class ServiceHostTests
             if (asked.Equals(IppInstance))
             {
                 transport.Enqueue(ServiceReply(
-                    IppInstance, "ipp-side.local", 631, "192.168.2.50", ["txtvers=1", "rp=ipp/print"]));
+                    IppInstance, "ipp-side.local", 631, "192.168.2.50", ["txtvers=1", "rp=ipp/print"], sent.Parsed.Id));
             }
             else if (asked.Equals(IppsInstance) && ippsAnswers)
             {
-                transport.Enqueue(ServiceReply(IppsInstance, "ipps-side.local", 8443, "192.168.2.51", []));
+                transport.Enqueue(ServiceReply(IppsInstance, "ipps-side.local", 8443, "192.168.2.51", [], sent.Parsed.Id));
             }
         };
 
@@ -165,7 +173,7 @@ internal static class ServiceHostTests
     public static void Startup_takes_capabilities_from_ipp_and_connection_from_ipps()
     {
         FakeTransport transport = PrinterNetwork();
-        using var resolver = new PrinterResolver(transport, Printer);
+        using var resolver = new PrinterResolver(new FakeTransport(Printer), _ => transport, Printer);
 
         PrinterAtStartup found = ServiceHost
             .ResolveAtStartupAsync(resolver, IppInstance, IppsInstance, TimeSpan.FromSeconds(5), CancellationToken.None)
@@ -185,7 +193,7 @@ internal static class ServiceHostTests
     public static void Startup_fails_when_ipps_does_not_answer()
     {
         FakeTransport transport = PrinterNetwork(ippsAnswers: false);
-        using var resolver = new PrinterResolver(transport, Printer);
+        using var resolver = new PrinterResolver(new FakeTransport(Printer), _ => transport, Printer);
 
         PrinterResolutionException ex = Assert.Throws<PrinterResolutionException>(
             () => _ = ServiceHost
@@ -203,7 +211,7 @@ internal static class ServiceHostTests
     public static void Connection_goes_where_ipps_says()
     {
         FakeTransport transport = PrinterNetwork();
-        using var resolver = new PrinterResolver(transport, Printer);
+        using var resolver = new PrinterResolver(new FakeTransport(Printer), _ => transport, Printer);
         var log = new CollectingServiceLog();
 
         // The _ipp answer is resolved first and cached, as at startup, so the
@@ -226,7 +234,7 @@ internal static class ServiceHostTests
     public static void A_job_lookup_hands_its_answer_over()
     {
         FakeTransport transport = PrinterNetwork();
-        using var resolver = new PrinterResolver(transport, Printer);
+        using var resolver = new PrinterResolver(new FakeTransport(Printer), _ => transport, Printer);
         var handed = new List<ResolvedPrinter>();
 
         IPEndPoint endpoint = ServiceHost
@@ -245,8 +253,13 @@ internal static class ServiceHostTests
     [Requirement("REQ-RES-009")]
     public static void Watch_reopens_before_asking_an_unreachable_printer()
     {
-        FakeTransport first = PrinterNetwork();
-        FakeTransport reopened = PrinterNetwork();
+        // Changed 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), for
+        // REQ-RES-014: the question used to go out on the reopened socket on
+        // port 5353; it now goes out on a socket of its own, and the reopen
+        // still replaces the socket on port 5353 first.
+        var first = new FakeTransport(Printer);
+        var reopened = new FakeTransport(Printer);
+        var asked = new List<FakeTransport>();
         int opens = 0;
 
         using var printerSide = new PrinterSide(
@@ -256,6 +269,12 @@ internal static class ServiceHostTests
             {
                 opens++;
                 return reopened;
+            },
+            _ =>
+            {
+                FakeTransport socket = PrinterNetwork();
+                asked.Add(socket);
+                return socket;
             },
             () => (Printer, null),
             new CollectingServiceLog());
@@ -265,9 +284,10 @@ internal static class ServiceHostTests
                 CancellationToken.None)
             .GetAwaiter().GetResult();
 
-        Assert.Equal(1, opens, "a printer held unreachable is asked only after the socket is reopened");
-        Assert.Equal(0, first.Sent.Count, "nothing is asked through the socket that was open during the outage");
-        Assert.Equal(1, reopened.Sent.Count, "the question goes out on the reopened socket");
+        Assert.Equal(1, opens, "a printer held unreachable is asked only after the socket on port 5353 is reopened");
+        Assert.Equal(0, first.Sent.Count + reopened.Sent.Count, "nothing is asked on a socket on port 5353");
+        Assert.Equal(1, asked.Count, "the question goes out on a socket of its own");
+        Assert.Equal(1, asked[0].Sent.Count, "once");
         Assert.Equal(IPAddress.Parse("192.168.2.51"), answer.Address, "and its answer is the one returned");
 
         _ = ServiceHost
@@ -276,7 +296,7 @@ internal static class ServiceHostTests
             .GetAwaiter().GetResult();
 
         Assert.Equal(1, opens, "a printer held reachable is asked without reopening anything");
-        Assert.Equal(2, reopened.Sent.Count,
+        Assert.Equal(2, asked.Count,
             "and it is asked on the network, not answered from the cache, as the reconfirmations require");
     }
 
@@ -284,8 +304,12 @@ internal static class ServiceHostTests
     [Requirement("REQ-RES-009")]
     public static void Startup_reopens_before_asking_again()
     {
-        FakeTransport first = PrinterNetwork();
-        FakeTransport reopened = PrinterNetwork();
+        // Changed 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), for
+        // REQ-RES-014: the questions used to go out on the socket on port
+        // 5353; they now go out on sockets of their own, one for each lookup.
+        var first = new FakeTransport(Printer);
+        var reopened = new FakeTransport(Printer);
+        var asked = new List<(MdnsInterface On, FakeTransport Socket)>();
         int opens = 0;
 
         using var printerSide = new PrinterSide(
@@ -296,6 +320,12 @@ internal static class ServiceHostTests
                 opens++;
                 return reopened;
             },
+            on =>
+            {
+                FakeTransport socket = PrinterNetwork();
+                asked.Add((on, socket));
+                return socket;
+            },
             () => (Printer, null),
             new CollectingServiceLog());
 
@@ -304,8 +334,8 @@ internal static class ServiceHostTests
                 TimeSpan.FromSeconds(5), CancellationToken.None)
             .GetAwaiter().GetResult();
 
-        Assert.Equal(0, opens, "the first attempt uses the socket startup opened");
-        Assert.Equal(2, first.Sent.Count, "and asks both instances through it");
+        Assert.Equal(0, opens, "the first attempt uses the socket on port 5353 that startup opened");
+        Assert.Equal(2, asked.Count, "and asks each instance from a socket of its own");
 
         PrinterAtStartup found = ServiceHost
             .AskAtStartupAsync(printerSide, afterUnanswered: true, IppInstance, IppsInstance,
@@ -313,7 +343,9 @@ internal static class ServiceHostTests
             .GetAwaiter().GetResult();
 
         Assert.Equal(1, opens, "an attempt after an unanswered one reopens first");
-        Assert.Equal(2, reopened.Sent.Count, "and asks both instances through the reopened socket");
+        Assert.Equal(4, asked.Count, "and asks both instances again, each from a socket of its own");
+        Assert.True(asked.All(a => a.On.Equals(Printer)), "every socket on the printer-side interface");
+        Assert.Equal(0, first.Sent.Count + reopened.Sent.Count, "nothing is asked on a socket on port 5353");
         Assert.True(found.Connection.Instance.Equals(IppsInstance), "and resolves as before");
     }
 

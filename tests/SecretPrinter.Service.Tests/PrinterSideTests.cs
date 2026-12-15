@@ -10,6 +10,11 @@
 // direction of Edwin West, 2026-10-22, for REQ-RES-011. The fake socket gained
 // Enqueue for it. Reviewed by a human before merge.
 //
+// Every PrinterSide here given a way to open sockets to ask from, and the test
+// that a lookup asks from one on the interface held at that moment added, by
+// Claude (Anthropic model, Claude Opus 5.5) at the direction of Edwin West,
+// 2026-12-15, for REQ-RES-014. Reviewed by a human before merge.
+//
 // Purpose:
 //   Holds PrinterSide to what it is for: after a reopen, questions go through a
 //   new socket on the adapter's current address and the old socket is closed;
@@ -87,7 +92,8 @@ internal static class PrinterSideTests
         Build(
             Func<(MdnsInterface? Usable, string? Reason)> adapterNow,
             Func<MdnsInterface, ClosableTransport>? open = null,
-            PrinterAnnouncements? announcements = null)
+            PrinterAnnouncements? announcements = null,
+            List<MdnsInterface>? askedOn = null)
     {
         var first = new ClosableTransport(Adapter);
         var opened = new List<ClosableTransport>();
@@ -101,6 +107,11 @@ internal static class PrinterSideTests
                 ClosableTransport made = open is null ? new ClosableTransport(joinOn) : open(joinOn);
                 opened.Add(made);
                 return made;
+            },
+            askOn =>
+            {
+                askedOn?.Add(askOn);
+                return new ClosableTransport(askOn);
             },
             adapterNow,
             log,
@@ -247,6 +258,33 @@ internal static class PrinterSideTests
         Assert.True(log.Lines[1].StartsWith("Information: ", StringComparison.Ordinal)
                     && log.Lines[1].Contains("reopened", StringComparison.Ordinal),
             "the second line must record the reopen");
+    }
+
+    [TestCase("A lookup asks from a socket opened on the interface held at that moment, a reopen included")]
+    [Requirement("REQ-RES-014")]
+    public static void Lookups_ask_from_the_interface_held_now()
+    {
+        var askedOn = new List<MdnsInterface>();
+        (PrinterSide side, _, _, _) = Build(() => (AdapterMoved, null), askedOn: askedOn);
+
+        using (side)
+        {
+            Assert.Throws<PrinterResolutionException>(
+                () => side.Resolver.ResolveAsync(Instance, TimeSpan.FromMilliseconds(100), CancellationToken.None)
+                          .GetAwaiter().GetResult(),
+                "nobody answers");
+
+            Assert.True(side.Reopen(), "the adapter has moved, and is reopened on");
+
+            Assert.Throws<PrinterResolutionException>(
+                () => side.Resolver.ResolveAsync(Instance, TimeSpan.FromMilliseconds(100), CancellationToken.None)
+                          .GetAwaiter().GetResult(),
+                "nobody answers");
+        }
+
+        Assert.Equal(2, askedOn.Count, "each lookup opened a socket to ask from");
+        Assert.Equal(Adapter, askedOn[0], "the first on the interface held then");
+        Assert.Equal(AdapterMoved, askedOn[1], "the second on the address the adapter has now");
     }
 
     [TestCase("A reopen on a changed address says where it was and where it is")]
