@@ -24,11 +24,21 @@
 // Opus 5.5) at the direction of Edwin West, 2026-09-22, for REQ-LIF-008.
 // Reviewed by a human before merge.
 //
+// ClientInterfaces replaced by ClientInterfaceNames, and its Describe() lines
+// changed to say each is resolved at startup, by Claude (Anthropic model, Claude
+// Opus 5.5) at the direction of Edwin West, 2026-12-15, for REQ-LIF-010.
+// Reviewed by a human before merge.
+//
 // Purpose:
 //   The service's settings, after loading and validation. A value of this type
-//   is a promise that every client interface named has been resolved to a real
-//   adapter, that the printer-side adapter exists and is not one of them, and
-//   that nothing was quietly filled in.
+//   is a promise that every adapter named, on either side, exists, that the
+//   printer-side adapter is not one of the client-side ones, and that nothing
+//   was quietly filled in.
+//
+//   Every adapter is held by name, not resolved. The printer-side adapter has
+//   been since 2026-09-22 (REQ-LIF-008), the client-side adapters since
+//   2026-12-15 (REQ-LIF-010): a client-side Wi-Fi that is not yet connected at
+//   boot is a state to wait for, not a reason to refuse to start.
 //
 //   The printer-side adapter is held by name, not resolved. Until 2026-09-22 it
 //   was resolved here, which fixed its address at load and made an adapter that
@@ -103,7 +113,7 @@ public sealed record TuningSettings(
 public sealed class ServiceConfiguration
 {
     internal ServiceConfiguration(
-        IReadOnlyList<MdnsInterface> clientInterfaces,
+        IReadOnlyList<string> clientInterfaceNames,
         string printerInterfaceName,
         string printerInstance,
         string printerIppsInstance,
@@ -114,7 +124,7 @@ public sealed class ServiceConfiguration
         ushort listenPort,
         TuningSettings tuning)
     {
-        ClientInterfaces = clientInterfaces;
+        ClientInterfaceNames = clientInterfaceNames;
         PrinterInterfaceName = printerInterfaceName;
         PrinterInstance = printerInstance;
         PrinterIppsInstance = printerIppsInstance;
@@ -126,20 +136,14 @@ public sealed class ServiceConfiguration
         Tuning = tuning;
     }
 
-    /// <summary>Networks the proxy advertises on and accepts print jobs from.</summary>
-    public IReadOnlyList<MdnsInterface> ClientInterfaces { get; }
-
     /// <summary>
-    /// The client-side adapters by the names Windows gives them, resolved by the
-    /// service once each is usable (REQ-LIF-010).
+    /// The adapters on the networks the proxy advertises on and accepts print
+    /// jobs from, by the names Windows gives them, in the order configured. Each
+    /// existed when the configuration was loaded and none is the printer-side
+    /// adapter; their addresses are resolved by the service once every one is
+    /// usable (REQ-LIF-010), and again at each start over (REQ-LIF-011).
     /// </summary>
-    /// <remarks>
-    /// A stub added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
-    /// the failing tests for REQ-LIF-010, so that they build. It is replaced when
-    /// REQ-LIF-010 is built.
-    /// </remarks>
-    public IReadOnlyList<string> ClientInterfaceNames =>
-        throw new NotImplementedException("REQ-LIF-010 is not built yet.");
+    public IReadOnlyList<string> ClientInterfaceNames { get; }
 
     /// <summary>
     /// The adapter on the network the real printer is on, by the name Windows
@@ -186,28 +190,28 @@ public sealed class ServiceConfiguration
     public TuningSettings Tuning { get; }
 
     /// <summary>
-    /// A description of every setting in force, for the startup log. Includes
-    /// how each client interface name was resolved, so an operator can see which
-    /// adapter the service actually chose. The printer-side interface is named
-    /// here and its resolution is logged when it happens
-    /// (StartupWait.DescribePrinterInterface).
+    /// A description of every setting in force, for the startup log. Each
+    /// adapter, on both sides, is named here, and its resolution is logged when
+    /// the service resolves it (StartupWait.DescribePrinterInterface and
+    /// StartupWait.DescribeClientInterface).
     /// </summary>
     [Requirement("REQ-OBS-001",
-        "Produces a line per client interface naming its role, the configured name, and the address and index it resolved to, and a line naming the printer-side adapter, whose resolution is logged separately when the service resolves it.")]
+        "Produces a line per client adapter and a line for the printer-side adapter, each naming its role and its configured name; each one's resolution is logged separately when the service resolves it.")]
     [Requirement("REQ-OBS-008",
         "Produces the startup line recording the SHA-256 fingerprint every connection to the printer will require.")]
     public IReadOnlyList<string> Describe()
     {
         var lines = new List<string>();
 
-        foreach (MdnsInterface client in ClientInterfaces)
+        // Deliberately not the "client interface :" and "printer interface:"
+        // wordings, which are kept for the lines recording each resolution, so
+        // that searching the log for them finds each start's resolutions and
+        // nothing else.
+        foreach (string client in ClientInterfaceNames)
         {
-            lines.Add($"client interface : {client.Name} -> {client.Address} (index {client.Index})");
+            lines.Add($"client adapter   : {client} (resolved when it is usable; logged below)");
         }
 
-        // Deliberately not the "printer interface:" wording, which is kept for
-        // the one line recording the resolution, so that searching the log for
-        // it finds each start's resolution and nothing else.
         lines.Add($"printer adapter  : {PrinterInterfaceName} (resolved when it is usable; logged below)");
         lines.Add($"printer instance : {PrinterInstance}");
         lines.Add($"ipps instance    : {PrinterIppsInstance}");

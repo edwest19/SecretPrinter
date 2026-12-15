@@ -173,10 +173,10 @@ internal static class ConfigurationLoaderTests
 
         Assert.False(
             string.Equals(
-                configuration.ClientInterfaces[0].Name, configuration.PrinterInterfaceName,
+                configuration.ClientInterfaceNames[0], configuration.PrinterInterfaceName,
                 StringComparison.OrdinalIgnoreCase),
             "the two roles must name different adapters");
-        Assert.Equal("Ethernet 2", configuration.ClientInterfaces[0].Name, "client side");
+        Assert.Equal("Ethernet 2", configuration.ClientInterfaceNames[0], "client side");
         Assert.Equal("Wi-Fi", configuration.PrinterInterfaceName, "printer side");
     }
 

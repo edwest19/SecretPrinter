@@ -25,18 +25,26 @@
 // docs/findings/2026-10-07-the-example-configuration-handed-every-user-the-same-uuid.md.
 // Reviewed by a human before merge.
 //
-// Purpose:
-//   Reads the configuration file, checks every setting, resolves every client
-//   interface name, confirms the printer-side adapter exists, and either
-//   returns something the service can run on or refuses with a list of what is
-//   wrong.
+// The client-side adapters checked for existence instead of resolved, as the
+// printer-side adapter has been since 2026-09-22, so that one which is down,
+// holds no address or holds two no longer refuses the configuration, by Claude
+// (Anthropic model, Claude Opus 5.5) at the direction of Edwin West,
+// 2026-12-15, for REQ-LIF-010. A client adapter listed twice is now found by
+// name as well as by index, since an adapter not yet resolved has no address.
+// Reviewed by a human before merge.
 //
-//   The printer-side adapter must exist by name, so a misspelled name is still
-//   refused at once, with the adapters that do exist listed. Whether it is up,
-//   and what address it holds, is not checked here: the service waits for that
-//   (StartupWait, REQ-LIF-008). One consequence: an adapter that is absent
-//   altogether when the service starts, such as a USB adapter not yet present,
-//   is refused rather than waited for.
+// Purpose:
+//   Reads the configuration file, checks every setting, confirms every adapter
+//   named exists, on both sides, and either returns something the service can
+//   run on or refuses with a list of what is wrong.
+//
+//   Each adapter must exist by name, so a misspelled name is still refused at
+//   once, with the adapters that do exist listed. Whether it is up, and what
+//   address it holds, is not checked here: the service waits for that
+//   (StartupWait, REQ-LIF-008 for the printer side, REQ-LIF-010 for the client
+//   side). One consequence: an adapter that is absent altogether when the
+//   service starts, such as a USB adapter not yet present, is refused rather
+//   than waited for.
 //
 // Two decisions worth explaining:
 //
@@ -91,7 +99,9 @@ public static class ConfigurationLoader
     [Requirement("REQ-CFG-003",
         "Validates every setting and throws naming each offending one, rather than failing on the first or starting with a bad value.")]
     [Requirement("REQ-CFG-005",
-        "Validation and client interface resolution complete before any configuration is returned, so the service never begins with a partially usable set of client interfaces.")]
+        "Validation completes before any configuration is returned, so the service never begins on a configuration that is good in parts; whether each adapter is usable is the service's to wait for (REQ-LIF-008, REQ-LIF-010).")]
+    [Requirement("REQ-LIF-010",
+        "Requires each client-side adapter to exist by name and reads nothing else about it, so one that is down, holds no address or holds two is accepted, to be waited for when the service starts.")]
     public static ServiceConfiguration Load(string json, IInterfaceInventory inventory)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -137,28 +147,34 @@ public static class ConfigurationLoader
 
             TuningSettings tuning = ReadTuning(root, problems);
 
-            // Interfaces are resolved only once the names themselves are sound,
+            // Adapters are looked up only once the names themselves are sound,
             // so a missing name does not also produce a confusing lookup error.
-            var clientInterfaces = new List<MdnsInterface>();
+            //
+            // Existence only, on both sides. Up, and holding one usable address,
+            // is waited for by the service (REQ-LIF-008 for the printer side,
+            // REQ-LIF-010 for the client side); a name that matches nothing is a
+            // mistake in this file and is refused now.
+            var clientAdapters = new List<LocalAdapter>();
             LocalAdapter? printerAdapter = null;
 
             foreach (string name in clientNames)
             {
-                try
+                LocalAdapter? client = inventory.Adapters.FirstOrDefault(
+                    a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+
+                if (client is null)
                 {
-                    clientInterfaces.Add(MdnsInterfaceResolver.ResolveByName(name, inventory));
+                    problems.Add(
+                        $"clientInterfaces: No interface is named '{name}'. Interfaces on this machine: "
+                        + string.Join(", ", inventory.Adapters.Select(a => a.Name)));
+                    continue;
                 }
-                catch (MdnsInterfaceException ex)
-                {
-                    problems.Add($"clientInterfaces: {ex.Message}");
-                }
+
+                clientAdapters.Add(client);
             }
 
             if (printerName is not null)
             {
-                // Existence only. Up, and holding an address, is waited for by
-                // the service (REQ-LIF-008); a name that matches nothing is a
-                // mistake in this file and is refused now.
                 printerAdapter = inventory.Adapters.FirstOrDefault(
                     a => string.Equals(a.Name, printerName, StringComparison.OrdinalIgnoreCase));
 
@@ -170,7 +186,7 @@ public static class ConfigurationLoader
                 }
             }
 
-            CheckInterfacesAreDistinct(clientInterfaces, printerAdapter, problems);
+            CheckInterfacesAreDistinct(clientAdapters, printerAdapter, problems);
 
             if (problems.Count > 0)
             {
@@ -178,7 +194,7 @@ public static class ConfigurationLoader
             }
 
             return new ServiceConfiguration(
-                clientInterfaces,
+                [.. clientAdapters.Select(a => a.Name)],
                 printerAdapter!.Name,
                 printerInstance!,
                 printerIppsInstance!,
@@ -199,20 +215,34 @@ public static class ConfigurationLoader
     [Requirement("REQ-CFG-006",
         "Refuses a configuration where a client interface and the printer interface are the same adapter, compared by name and, where the adapter reports one, by index.")]
     private static void CheckInterfacesAreDistinct(
-        List<MdnsInterface> clientInterfaces, LocalAdapter? printerAdapter, List<string> problems)
+        List<LocalAdapter> clientAdapters, LocalAdapter? printerAdapter, List<string> problems)
     {
         var seen = new Dictionary<int, string>();
+        var seenNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var clientInterfaces = new List<LocalAdapter>();
 
-        foreach (MdnsInterface client in clientInterfaces)
+        foreach (LocalAdapter client in clientAdapters)
         {
-            if (seen.TryGetValue(client.Index, out string? already))
+            string? already = null;
+            if (!seenNames.TryGetValue(client.Name, out already) && client.Index is { } index)
+            {
+                seen.TryGetValue(index, out already);
+            }
+
+            if (already is not null)
             {
                 problems.Add(
                     $"clientInterfaces: '{client.Name}' is listed more than once (also as '{already}').");
                 continue;
             }
 
-            seen[client.Index] = client.Name;
+            seenNames[client.Name] = client.Name;
+            if (client.Index is { } clientIndex)
+            {
+                seen[clientIndex] = client.Name;
+            }
+
+            clientInterfaces.Add(client);
         }
 
         if (printerAdapter is null)
