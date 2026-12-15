@@ -5,6 +5,10 @@
 // West, for the SecretPrinter project, 2026-09-19. Reviewed by a human before
 // merge.
 //
+// The two resolvers here given a socket to ask from, by Claude (Anthropic
+// model, Claude Opus 5.5) at the direction of Edwin West, 2026-12-15, for
+// REQ-RES-014. Nothing they assert changed. Reviewed by a human before merge.
+//
 // Purpose:
 //   Holds the resolver to what it is entitled to say when a lookup times out.
 //
@@ -122,7 +126,7 @@ internal static class PrinterInterfaceDiagnosisTests
     {
         var transport = new FakeTransport(PrinterNic);
         using var resolver = new PrinterResolver(
-            transport, PrinterNic, clock: null, inventory: new FakeInventory(Healthy()));
+            transport, _ => new FakeTransport(PrinterNic), PrinterNic, clock: null, inventory: new FakeInventory(Healthy()));
 
         PrinterResolutionException failure = Assert.Throws<PrinterResolutionException>(
             () => resolver.ResolveAsync(Instance, TimeSpan.FromMilliseconds(50), CancellationToken.None)
@@ -143,7 +147,7 @@ internal static class PrinterInterfaceDiagnosisTests
         LocalAdapter down = Healthy() with { IsUp = false };
         var transport = new FakeTransport(PrinterNic);
         using var resolver = new PrinterResolver(
-            transport, PrinterNic, clock: null, inventory: new FakeInventory(down));
+            transport, _ => new FakeTransport(PrinterNic), PrinterNic, clock: null, inventory: new FakeInventory(down));
 
         PrinterResolutionException failure = Assert.Throws<PrinterResolutionException>(
             () => resolver.ResolveAsync(Instance, TimeSpan.FromMilliseconds(50), CancellationToken.None)

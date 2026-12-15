@@ -144,6 +144,29 @@ public sealed class PrinterSide : IDisposable
         _resolver = new PrinterResolver(transport, printerInterface, inventory: inventory, announcements: announcements);
     }
 
+    /// <summary>
+    /// As the constructor above, and every resolver made here asks each
+    /// lookup's questions from a socket that <paramref name="openQuestions"/>
+    /// opens on the interface held at that moment (REQ-RES-014).
+    /// </summary>
+    /// <remarks>
+    /// A stub added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5),
+    /// with the failing tests for REQ-RES-014, so that they build. It is
+    /// replaced when REQ-RES-014 is built.
+    /// </remarks>
+    public PrinterSide(
+        MdnsInterface printerInterface,
+        IMdnsTransport transport,
+        Func<MdnsInterface, IMdnsTransport> open,
+        Func<MdnsInterface, IMdnsTransport> openQuestions,
+        Func<(MdnsInterface? Usable, string? Reason)> examine,
+        IServiceLog log,
+        IInterfaceInventory? inventory = null,
+        PrinterAnnouncements? announcements = null)
+    {
+        throw new NotImplementedException("REQ-RES-014 is not built yet.");
+    }
+
     /// <summary>The resolver to ask through now.</summary>
     public PrinterResolver Resolver
     {

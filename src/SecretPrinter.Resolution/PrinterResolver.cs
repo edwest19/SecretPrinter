@@ -330,6 +330,29 @@ public sealed class PrinterResolver : IDisposable
         _reader = Task.Run(() => ReadContinuouslyAsync(_lifetime));
     }
 
+    /// <summary>
+    /// A resolver that asks each lookup's questions from a socket of its own,
+    /// opened by <paramref name="askFrom"/> on the printer-side interface and
+    /// closed when the lookup ends (REQ-RES-014), and hears the printer's own
+    /// records on <paramref name="listening"/>, the socket on port 5353
+    /// (REQ-RES-011).
+    /// </summary>
+    /// <remarks>
+    /// A stub added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5),
+    /// with the failing tests for REQ-RES-014, so that they build. It is
+    /// replaced when REQ-RES-014 is built.
+    /// </remarks>
+    public PrinterResolver(
+        IMdnsTransport listening,
+        Func<MdnsInterface, IMdnsTransport> askFrom,
+        MdnsInterface printerInterface,
+        TimeProvider? clock = null,
+        IInterfaceInventory? inventory = null,
+        PrinterAnnouncements? announcements = null)
+    {
+        throw new NotImplementedException("REQ-RES-014 is not built yet.");
+    }
+
     /// <summary>The cached answer, if any. Exposed for logging and tests.</summary>
     public ResolvedPrinter? Cached => _cached;
 
