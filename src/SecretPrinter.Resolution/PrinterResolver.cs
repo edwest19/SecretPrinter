@@ -171,11 +171,38 @@
 //   (ResolvedPrinter.CappedFrom), and the startup log line says both. The TXT
 //   record's TTL never counted towards the lifetime, and still does not. See
 //   docs/findings/2026-10-26-an-answer-is-believed-for-at-most-120-seconds.md.
+//
+// Asking from a socket of each lookup's own (REQ-RES-014):
+//   Added by Claude (Anthropic model, Claude Opus 5.5) at the direction of
+//   Edwin West, 2026-12-15. Reviewed by a human before merge.
+//
+//   Until 2026-12-15 a lookup asked from the socket on port 5353, without the
+//   unicast-response bit, and took only an answer sent to the mDNS group
+//   ("What a lookup takes", above, as it then read). On 2026-12-15 the printer
+//   was behind an access point that does not pass IPv4 multicast to
+//   FIOS-STB-01: it answered the probe, which asks from a temporary port and
+//   is answered by unicast, and the service never heard an answer. See
+//   docs/findings/2026-12-15-behind-the-access-point-the-printer-answered-the-probe-and-not-the-service.md.
+//
+//   Now each lookup opens a socket of its own on the printer-side interface
+//   (askFrom: MdnsQuestionSocket.Open in the service), sets the
+//   unicast-response bit on every question and gives them a random identifier
+//   other than 0, and reads only that socket. RFC 6762 s6.7 says the printer
+//   answers such a question by unicast to its source address and port,
+//   repeating the identifier. A lookup takes an answer only from port 5353,
+//   from an address on the printer-side network as ClientNetwork.Of works it
+//   out (s11), with its identifier (REQ-RES-012 as it now reads). The socket
+//   is disposed when the lookup ends, answered or not. The socket on port 5353
+//   is still read all the time, and everything on it goes to the printer's
+//   announcements (REQ-RES-011); no lookup takes anything from it. So the
+//   "remembered address by another route" of "On reading the transport" above
+//   cannot happen: a lookup's socket is new, and holds nothing from before.
+//   Such answers carry a TTL of 10 seconds (s6.7), so the watch asks about
+//   every 8 seconds while the printer is reachable.
 // -----------------------------------------------------------------------------
 
 using System.Net;
 using System.Net.Sockets;
-using System.Threading.Channels;
 using SecretPrinter.Dns;
 using SecretPrinter.Mdns;
 using SecretPrinter.Spec;
@@ -245,14 +272,20 @@ public sealed class PrinterResolutionException(string message) : Exception(messa
 /// <summary>Locates the printer on the printer-side network, on demand.</summary>
 public sealed class PrinterResolver : IDisposable
 {
-    private readonly IMdnsTransport _transport;
+    private readonly IMdnsTransport _hearing;
+    private readonly Func<MdnsInterface, IMdnsTransport> _askFrom;
     private readonly MdnsInterface _printerInterface;
+    private readonly IPNetwork _printerNetwork;
     private readonly TimeProvider _clock;
     private readonly IInterfaceInventory _inventory;
     private readonly PrinterAnnouncements? _announcements;
     private readonly CancellationTokenSource _readerLifetime = new();
     private readonly CancellationToken _lifetime;
     private readonly Task _reader;
+
+    // Cancelled when the reader stops, so that a lookup waiting at that moment
+    // ends with the reader's reason rather than waiting out its timeout.
+    private readonly CancellationTokenSource _readerStoppedSignal = new();
 
     // Guards _cached, _inFlight and _disposed. Never held across an await.
     private readonly object _sync = new();
@@ -263,18 +296,23 @@ public sealed class PrinterResolver : IDisposable
     // when none is running. See "On sharing one query" above.
     private SharedLookup? _inFlight;
 
-    // The inbox of the query that is running, or null when none is. Only one
-    // query runs at a time, so there is at most one. Read and written with
-    // Volatile because the reader loop runs on another thread.
-    private Channel<MdnsDatagram>? _listening;
-
     // Why the reader loop stopped, if it has. A lookup that starts after this is
     // set fails at once with the reason, rather than waiting out its timeout.
     private string? _readerStopped;
 
     private bool _disposed;
 
-    /// <param name="transport">The mDNS transport to query through.</param>
+    /// <param name="listening">
+    /// The socket on port 5353, joined to the mDNS group on the printer-side
+    /// interface. It is read for as long as the resolver exists, only to hear
+    /// the printer's own records (REQ-RES-011); nothing is sent on it.
+    /// </param>
+    /// <param name="askFrom">
+    /// Opens a socket to ask one lookup's questions from, on the interface
+    /// given: in the service, <see cref="MdnsQuestionSocket.Open"/>. Called once
+    /// for each lookup, and what it returns is disposed when the lookup ends
+    /// (REQ-RES-014).
+    /// </param>
     /// <param name="printerInterface">
     /// The interface facing the printer. Queries are sent only here, and
     /// replies arriving anywhere else are ignored.
@@ -289,34 +327,40 @@ public sealed class PrinterResolver : IDisposable
     /// has none of them. Defaults to the adapters actually present.
     /// </param>
     /// <param name="announcements">
-    /// Given every datagram that arrives while no lookup is waiting for it, so
+    /// Given every datagram that arrives on <paramref name="listening"/>, so
     /// that the printer can be heard when it speaks without being asked
-    /// (REQ-RES-011). Without one, such datagrams are dropped, as before.
+    /// (REQ-RES-011). Without one, such datagrams are dropped.
     /// </param>
+    [Requirement("REQ-RES-014",
+        "Takes the socket on port 5353 only to hear the printer, and a way to open a socket of each lookup's own "
+        + "to ask from.")]
     public PrinterResolver(
-        IMdnsTransport transport,
+        IMdnsTransport listening,
+        Func<MdnsInterface, IMdnsTransport> askFrom,
         MdnsInterface printerInterface,
         TimeProvider? clock = null,
         IInterfaceInventory? inventory = null,
         PrinterAnnouncements? announcements = null)
     {
-        ArgumentNullException.ThrowIfNull(transport);
+        ArgumentNullException.ThrowIfNull(listening);
+        ArgumentNullException.ThrowIfNull(askFrom);
         ArgumentNullException.ThrowIfNull(printerInterface);
 
         // Matches() rather than an index comparison: the transport's interface
         // list can now hold one adapter twice, once per address family, and the
         // two families number indexes separately. An index-only test could
         // accept an IPv6 entry as proof that the IPv4 printer interface is held.
-        if (!transport.Interfaces.Any(i => i.Matches(printerInterface)))
+        if (!listening.Interfaces.Any(i => i.Matches(printerInterface)))
         {
             throw new ArgumentException(
-                $"Interface {printerInterface} is not held by the transport. Resolution would send "
-                + "nothing and time out.",
+                $"Interface {printerInterface} is not held by the transport. The printer could not be heard on it.",
                 nameof(printerInterface));
         }
 
-        _transport = transport;
+        _hearing = listening;
+        _askFrom = askFrom;
         _printerInterface = printerInterface;
+        _printerNetwork = ClientNetwork.Of(printerInterface.Address);
         _clock = clock ?? TimeProvider.System;
         _inventory = inventory ?? SystemInterfaceInventory.Instance;
         _announcements = announcements;
@@ -328,29 +372,6 @@ public sealed class PrinterResolver : IDisposable
 
         // Started last, once nothing above can throw.
         _reader = Task.Run(() => ReadContinuouslyAsync(_lifetime));
-    }
-
-    /// <summary>
-    /// A resolver that asks each lookup's questions from a socket of its own,
-    /// opened by <paramref name="askFrom"/> on the printer-side interface and
-    /// closed when the lookup ends (REQ-RES-014), and hears the printer's own
-    /// records on <paramref name="listening"/>, the socket on port 5353
-    /// (REQ-RES-011).
-    /// </summary>
-    /// <remarks>
-    /// A stub added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5),
-    /// with the failing tests for REQ-RES-014, so that they build. It is
-    /// replaced when REQ-RES-014 is built.
-    /// </remarks>
-    public PrinterResolver(
-        IMdnsTransport listening,
-        Func<MdnsInterface, IMdnsTransport> askFrom,
-        MdnsInterface printerInterface,
-        TimeProvider? clock = null,
-        IInterfaceInventory? inventory = null,
-        PrinterAnnouncements? announcements = null)
-    {
-        throw new NotImplementedException("REQ-RES-014 is not built yet.");
     }
 
     /// <summary>The cached answer, if any. Exposed for logging and tests.</summary>
@@ -454,7 +475,7 @@ public sealed class PrinterResolver : IDisposable
     }
 
     /// <summary>
-    /// Stops reading the transport and ends any query that is running, whose
+    /// Stops reading the socket on port 5353 and ends any query that is running, whose
     /// callers then receive its failure. New lookups are refused. The transport
     /// is not disposed here: this class was handed it and does not own it.
     /// </summary>
@@ -482,6 +503,7 @@ public sealed class PrinterResolver : IDisposable
         if (stopped)
         {
             _readerLifetime.Dispose();
+            _readerStoppedSignal.Dispose();
         }
     }
 
@@ -547,13 +569,14 @@ public sealed class PrinterResolver : IDisposable
     }
 
     /// <summary>
-    /// Reads the transport for as long as the resolver exists, passing each
-    /// datagram to the lookup that is waiting or, when none is, to the
-    /// printer's announcements if there are any to pass it to.
+    /// Reads the socket on port 5353 for as long as the resolver exists,
+    /// passing each datagram to the printer's announcements if there are any to
+    /// pass it to. No lookup takes anything from it: a lookup's answer reaches
+    /// the socket the lookup asked from (REQ-RES-014).
     /// </summary>
     [Requirement("REQ-RES-011",
-        "Hands a datagram that arrives while no lookup is waiting to the printer's announcements, and never to a "
-        + "lookup; one that arrives while a lookup is waiting goes to that lookup, as before.")]
+        "Hands every datagram that arrives on the socket on port 5353 to the printer's announcements, and never to "
+        + "a lookup, whose answer comes to the socket it asked from.")]
     private async Task ReadContinuouslyAsync(CancellationToken lifetime)
     {
         while (true)
@@ -561,7 +584,7 @@ public sealed class PrinterResolver : IDisposable
             MdnsDatagram datagram;
             try
             {
-                datagram = await _transport.ReceiveAsync(lifetime).ConfigureAwait(false);
+                datagram = await _hearing.ReceiveAsync(lifetime).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
             {
@@ -582,17 +605,6 @@ public sealed class PrinterResolver : IDisposable
                 return;
             }
 
-            // Kept for a lookup only if one is waiting now. Otherwise it arrived
-            // between lookups and is not a reply to anything we asked: it goes
-            // to the printer's announcements, which take only what the printer
-            // multicast on its own (REQ-RES-011), or, without them, nowhere.
-            // A lookup that ended just now has completed its inbox, and its
-            // write fails: that datagram arrived between lookups too.
-            if (Volatile.Read(ref _listening)?.Writer.TryWrite(datagram) == true)
-            {
-                continue;
-            }
-
             try
             {
                 _announcements?.Hear(datagram, _printerInterface);
@@ -611,62 +623,93 @@ public sealed class PrinterResolver : IDisposable
     private void StopReading(string reason)
     {
         Volatile.Write(ref _readerStopped, reason);
-        Volatile.Read(ref _listening)?.Writer.TryComplete();
+        _readerStoppedSignal.Cancel();
     }
 
+    /// <summary>
+    /// Opens a socket to ask from, asks, and closes the socket whatever the
+    /// outcome.
+    /// </summary>
+    [Requirement("REQ-RES-014",
+        "Opens a socket of the lookup's own on the printer-side interface for each lookup, asks from it, and "
+        + "disposes it when the lookup ends, answered or not; a socket that cannot be opened fails the lookup with "
+        + "the reason.")]
     private async Task<ResolvedPrinter> QueryAsync(
         DnsName instance, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (Volatile.Read(ref _readerStopped) is { } stopped)
+        {
+            throw ReaderStopped(instance, stopped);
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken, _readerStoppedSignal.Token);
         deadline.CancelAfter(timeout);
 
-        // Listening starts before the query is sent, so a reply that comes back
-        // at once is not missed, and ends when this lookup does, so nothing read
-        // afterwards is kept for the next one.
-        Channel<MdnsDatagram> inbox = Channel.CreateUnbounded<MdnsDatagram>(
-            new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
-        Volatile.Write(ref _listening, inbox);
+        IMdnsTransport asking;
+        try
+        {
+            asking = _askFrom(_printerInterface);
+        }
+        catch (Exception ex)
+        {
+            throw new PrinterResolutionException(
+                $"'{instance}' could not be asked on {_printerInterface}: a socket to ask from could not be "
+                + $"opened ({ex.GetType().Name}: {ex.Message}). The printer was not reached, and nothing is "
+                + "claimed about it. No address is assumed.");
+        }
 
         try
         {
-            return await ReceiveAnswerAsync(instance, timeout, inbox.Reader, deadline.Token, cancellationToken)
+            return await ReceiveAnswerAsync(instance, timeout, asking, deadline.Token, cancellationToken)
                 .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested
+                                                 && Volatile.Read(ref _readerStopped) is not null)
+        {
+            throw ReaderStopped(instance, Volatile.Read(ref _readerStopped)!, during: true);
         }
         finally
         {
-            Volatile.Write(ref _listening, null);
+            (asking as IDisposable)?.Dispose();
         }
     }
+
+    private static PrinterResolutionException ReaderStopped(DnsName instance, string reason, bool during = false) =>
+        new(during
+            ? $"'{instance}' cannot be resolved: the resolver stopped reading during the lookup, because {reason}. "
+              + "No address is assumed."
+            : $"'{instance}' cannot be resolved: the resolver has stopped reading, because {reason}. "
+              + "No address is assumed.");
 
     [Requirement("REQ-RES-006",
         "Sends the query out of the printer-side interface only, and ignores replies that arrived on any other.")]
     [Requirement("REQ-RES-012",
-        "Asks without the unicast-response bit, and takes an answer only from a response sent to the mDNS group "
-        + "from UDP port 5353; a unicast response, one from another port, or one whose destination is not known is "
-        + "ignored.")]
+        "Takes an answer only from a response that reached the lookup's own socket while it waited, from UDP port "
+        + "5353, from an address in the printer-side network, carrying the identifier of the lookup's query.")]
     [Requirement("REQ-RES-013",
         "Gives the answer the shortest TTL of the SRV and A records used, but never more than 120 seconds, and keeps "
         + "the TTL received when it was longer.")]
+    [Requirement("REQ-RES-014",
+        "Sets the unicast-response bit on every question, the host's included, and sends them to the mDNS group out "
+        + "of the printer-side interface.")]
     private async Task<ResolvedPrinter> ReceiveAnswerAsync(
         DnsName instance,
         TimeSpan timeout,
-        ChannelReader<MdnsDatagram> inbox,
+        IMdnsTransport asking,
         CancellationToken deadline,
         CancellationToken cancellationToken)
     {
-        if (Volatile.Read(ref _readerStopped) is { } stopped)
-        {
-            throw new PrinterResolutionException(
-                $"'{instance}' cannot be resolved: the resolver has stopped reading, because {stopped}. "
-                + "No address is assumed.");
-        }
+        // An identifier other than 0, so that the printer's answer, which
+        // repeats it (RFC 6762 s6.7), can be told from any other.
+        ushort id = (ushort)Random.Shared.Next(1, ushort.MaxValue + 1);
 
-        byte[] query = new DnsQueryBuilder(0)
-            .AddQuestion(instance, DnsRecordType.Srv, requestUnicastResponse: false)
-            .AddQuestion(instance, DnsRecordType.Txt, requestUnicastResponse: false)
+        byte[] query = new DnsQueryBuilder(id)
+            .AddQuestion(instance, DnsRecordType.Srv, requestUnicastResponse: true)
+            .AddQuestion(instance, DnsRecordType.Txt, requestUnicastResponse: true)
             .Build();
 
-        await _transport.SendMulticastAsync(query, _printerInterface, deadline).ConfigureAwait(false);
+        await asking.SendMulticastAsync(query, _printerInterface, deadline).ConfigureAwait(false);
 
         DnsName? host = null;
         ushort port = 0;
@@ -680,15 +723,10 @@ public sealed class PrinterResolver : IDisposable
             MdnsDatagram datagram;
             try
             {
-                datagram = await inbox.ReadAsync(deadline).ConfigureAwait(false);
+                datagram = await asking.ReceiveAsync(deadline).ConfigureAwait(false);
             }
-            catch (ChannelClosedException)
-            {
-                throw new PrinterResolutionException(
-                    $"'{instance}' cannot be resolved: the resolver stopped reading during the lookup, because "
-                    + $"{Volatile.Read(ref _readerStopped)}. No address is assumed.");
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested
+                                                     && Volatile.Read(ref _readerStopped) is null)
             {
                 // Nothing arrived. Before saying anything, look at the one side
                 // of this that can actually be looked at.
@@ -700,8 +738,14 @@ public sealed class PrinterResolver : IDisposable
                     : $"'{instance}' did not answer within {timeout.TotalSeconds:0.#}s on "
                       + $"{_printerInterface}. Nothing wrong was found locally: {local.Description} "
                       + "Why no answer arrived was not established - the printer may not have answered, "
-                      + "or this host may no longer be receiving multicast on this interface. "
+                      + "or this host may no longer be receiving on this interface. "
                       + "No address is assumed.");
+            }
+            catch (SocketException)
+            {
+                // Transient: on Windows an ICMP message about an earlier send
+                // can surface on the next receive. One is not a reason to stop.
+                continue;
             }
 
             // Replies from any other interface are not about our printer.
@@ -710,12 +754,9 @@ public sealed class PrinterResolver : IDisposable
                 continue;
             }
 
-            // RFC 6762 s6 (REQ-RES-012): no question above asks for a unicast
-            // response, so a unicast response answers none of them, and a
-            // response from a port other than 5353 is silently ignored. A
-            // datagram whose destination is not known is not taken as sent to
-            // the group.
-            if (!datagram.SentToGroup || datagram.Source.Port != MdnsSocket.MdnsPort)
+            // RFC 6762 s6 (REQ-RES-012): a response from a port other than 5353
+            // is silently ignored; s11: its source should be on the local link.
+            if (datagram.Source.Port != MdnsSocket.MdnsPort || !_printerNetwork.Contains(datagram.Source.Address))
             {
                 continue;
             }
@@ -730,7 +771,9 @@ public sealed class PrinterResolver : IDisposable
                 continue;
             }
 
-            if (!message.IsResponse)
+            // s6.7: the answer to a question from another port repeats its
+            // identifier, so a response that does not answers something else.
+            if (!message.IsResponse || message.Id != id)
             {
                 continue;
             }
@@ -778,18 +821,17 @@ public sealed class PrinterResolver : IDisposable
             }
 
             // The SRV arrived without an address alongside it. Ask for the host
-            // directly, once, rather than waiting for something that may never
-            // come.
+            // directly, once, from the same socket and with the same
+            // identifier, rather than waiting for something that may never come.
             if (host is not null && !askedForAddress)
             {
                 askedForAddress = true;
 
-                byte[] addressQuery = new DnsQueryBuilder(0)
-                    .AddQuestion(host, DnsRecordType.A, requestUnicastResponse: false)
+                byte[] addressQuery = new DnsQueryBuilder(id)
+                    .AddQuestion(host, DnsRecordType.A, requestUnicastResponse: true)
                     .Build();
 
-                await _transport.SendMulticastAsync(addressQuery, _printerInterface, deadline)
-                                .ConfigureAwait(false);
+                await asking.SendMulticastAsync(addressQuery, _printerInterface, deadline).ConfigureAwait(false);
             }
         }
     }

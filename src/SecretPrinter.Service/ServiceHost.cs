@@ -321,6 +321,8 @@ public sealed class ServiceHost
             printerInterface,
             resolverSocket,
             reopenOn => MdnsSocket.Open(PlanMdnsBindings([], reopenOn).Resolver),
+            // AI-generated (Claude): each lookup asks from a socket of its own (REQ-RES-014).
+            askOn => MdnsQuestionSocket.Open(askOn),
             () => StartupWait.Examine(_configuration.PrinterInterfaceName, SystemInterfaceInventory.Instance),
             _log,
             announcements: announcements);

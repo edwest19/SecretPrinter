@@ -11,6 +11,13 @@
 // pair, so records heard just before a reopen are still held after it.
 // Reviewed by a human before merge.
 //
+// Given a way to open a socket for each lookup to ask from, and passing it to
+// every resolver it makes, by Claude (Anthropic model, Claude Opus 5.5) at the
+// direction of Edwin West, 2026-12-15, for REQ-RES-014. The socket held here
+// is now only for hearing the printer; questions go out on sockets of their
+// own, opened on the interface held when each lookup starts. Reviewed by a
+// human before merge.
+//
 // Purpose:
 //   Holds the printer-side mDNS socket and the resolver that reads it, as one
 //   pair that can be reopened. Everything that asks the printer anything - the
@@ -77,6 +84,7 @@ namespace SecretPrinter.Service;
 public sealed class PrinterSide : IDisposable
 {
     private readonly Func<MdnsInterface, IMdnsTransport> _open;
+    private readonly Func<MdnsInterface, IMdnsTransport> _openQuestions;
     private readonly Func<(MdnsInterface? Usable, string? Reason)> _examine;
     private readonly IServiceLog _log;
     private readonly IInterfaceInventory? _inventory;
@@ -104,6 +112,11 @@ public sealed class PrinterSide : IDisposable
     /// Opens a new socket joined to 224.0.0.251 on the given interface. Throws
     /// if it cannot.
     /// </param>
+    /// <param name="openQuestions">
+    /// Opens a socket to ask one lookup's questions from, on the interface held
+    /// at that moment: in the service, <see cref="MdnsQuestionSocket.Open"/>.
+    /// Passed to every resolver made here (REQ-RES-014).
+    /// </param>
     /// <param name="examine">
     /// Examines the printer adapter now: the interface to use, or the reason it
     /// cannot be used. In the service this is <see cref="StartupWait.Examine"/>.
@@ -122,6 +135,7 @@ public sealed class PrinterSide : IDisposable
         MdnsInterface printerInterface,
         IMdnsTransport transport,
         Func<MdnsInterface, IMdnsTransport> open,
+        Func<MdnsInterface, IMdnsTransport> openQuestions,
         Func<(MdnsInterface? Usable, string? Reason)> examine,
         IServiceLog log,
         IInterfaceInventory? inventory = null,
@@ -130,10 +144,12 @@ public sealed class PrinterSide : IDisposable
         ArgumentNullException.ThrowIfNull(printerInterface);
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(open);
+        ArgumentNullException.ThrowIfNull(openQuestions);
         ArgumentNullException.ThrowIfNull(examine);
         ArgumentNullException.ThrowIfNull(log);
 
         _open = open;
+        _openQuestions = openQuestions;
         _examine = examine;
         _log = log;
         _inventory = inventory;
@@ -141,30 +157,8 @@ public sealed class PrinterSide : IDisposable
 
         _interface = printerInterface;
         _transport = transport;
-        _resolver = new PrinterResolver(transport, printerInterface, inventory: inventory, announcements: announcements);
-    }
-
-    /// <summary>
-    /// As the constructor above, and every resolver made here asks each
-    /// lookup's questions from a socket that <paramref name="openQuestions"/>
-    /// opens on the interface held at that moment (REQ-RES-014).
-    /// </summary>
-    /// <remarks>
-    /// A stub added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5),
-    /// with the failing tests for REQ-RES-014, so that they build. It is
-    /// replaced when REQ-RES-014 is built.
-    /// </remarks>
-    public PrinterSide(
-        MdnsInterface printerInterface,
-        IMdnsTransport transport,
-        Func<MdnsInterface, IMdnsTransport> open,
-        Func<MdnsInterface, IMdnsTransport> openQuestions,
-        Func<(MdnsInterface? Usable, string? Reason)> examine,
-        IServiceLog log,
-        IInterfaceInventory? inventory = null,
-        PrinterAnnouncements? announcements = null)
-    {
-        throw new NotImplementedException("REQ-RES-014 is not built yet.");
+        _resolver = new PrinterResolver(
+            transport, openQuestions, printerInterface, inventory: inventory, announcements: announcements);
     }
 
     /// <summary>The resolver to ask through now.</summary>
@@ -219,7 +213,8 @@ public sealed class PrinterSide : IDisposable
         try
         {
             transport = _open(usable);
-            resolver = new PrinterResolver(transport, usable, inventory: _inventory, announcements: _announcements);
+            resolver = new PrinterResolver(
+                transport, _openQuestions, usable, inventory: _inventory, announcements: _announcements);
         }
         catch (Exception ex)
         {
