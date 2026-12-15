@@ -146,16 +146,21 @@ internal static class ConfigurationLoaderTests
 
     // ---- The happy path -----------------------------------------------------
 
-    [TestCase("The example configuration loads, resolving its client interfaces and naming its printer adapter")]
-    [Requirement("REQ-CFG-004")]
-    public static void Example_resolves_interface_names_to_addresses()
+    // Changed 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+    // REQ-LIF-010: it was "The example configuration loads, resolving its
+    // client interfaces and naming its printer adapter", and asserted the client
+    // adapter's address and index at load. Since REQ-LIF-010 a client-side
+    // adapter is held by name and resolved when the service starts, as the
+    // printer-side adapter is; StartupWaitTests holds the resolution.
+    [TestCase("The example configuration loads, naming its client and printer adapters, to be resolved at startup")]
+    [Requirement("REQ-LIF-010")]
+    public static void Example_names_its_adapters()
     {
         ServiceConfiguration configuration = LoadExample();
 
-        Assert.Equal(1, configuration.ClientInterfaces.Count, "one client interface was configured");
-        Assert.Equal(IPAddress.Parse("192.168.1.234"), configuration.ClientInterfaces[0].Address,
-            "the client interface name must resolve to that adapter's address");
-        Assert.Equal(13, configuration.ClientInterfaces[0].Index, "and to its index");
+        Assert.Equal(1, configuration.ClientInterfaceNames.Count, "one client interface was configured");
+        Assert.Equal("Ethernet 2", configuration.ClientInterfaceNames[0],
+            "the client adapter is held by name, to be resolved when the service starts (REQ-LIF-010)");
         Assert.Equal("Wi-Fi", configuration.PrinterInterfaceName,
             "the printer adapter is held by name, to be resolved when the service starts (REQ-LIF-008)");
     }
@@ -168,23 +173,31 @@ internal static class ConfigurationLoaderTests
 
         Assert.False(
             string.Equals(
-                configuration.ClientInterfaces[0].Name, configuration.PrinterInterfaceName,
+                configuration.ClientInterfaceNames[0], configuration.PrinterInterfaceName,
                 StringComparison.OrdinalIgnoreCase),
             "the two roles must name different adapters");
-        Assert.Equal("Ethernet 2", configuration.ClientInterfaces[0].Name, "client side");
+        Assert.Equal("Ethernet 2", configuration.ClientInterfaceNames[0], "client side");
         Assert.Equal("Wi-Fi", configuration.PrinterInterfaceName, "printer side");
     }
 
-    [TestCase("The startup description names each client interface and how it resolved, and the printer adapter")]
+    // Changed 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+    // REQ-LIF-010: it was "The startup description names each client interface
+    // and how it resolved, and the printer adapter", and asserted the client
+    // adapter's address in the description. That address is now read when the
+    // startup wait ends, and logged then (StartupWaitTests).
+    [TestCase("The startup description names each client adapter and the printer adapter, and no address")]
     [Requirement("REQ-OBS-001")]
     public static void Description_shows_resolution()
     {
         IReadOnlyList<string> lines = LoadExample().Describe();
 
-        Assert.True(lines.Any(l => l.Contains("client interface", StringComparison.Ordinal)
-                                   && l.Contains("Ethernet 2", StringComparison.Ordinal)
-                                   && l.Contains("192.168.1.234", StringComparison.Ordinal)),
-            "the log must show which adapter a configured name actually chose");
+        Assert.True(lines.Any(l => l.Contains("client adapter", StringComparison.Ordinal)
+                                   && l.Contains("Ethernet 2", StringComparison.Ordinal)),
+            "the log must name the client adapter the configuration gives");
+        Assert.False(lines.Any(l => l.Contains("192.168.1.234", StringComparison.Ordinal)),
+            "its address is not read when the configuration is loaded, so the description cannot give it");
+        Assert.False(lines.Any(l => l.Contains("client interface :", StringComparison.Ordinal)),
+            "that wording is kept for the line recording each client adapter's resolution, logged by the startup wait");
         Assert.True(lines.Any(l => l.Contains("printer adapter", StringComparison.Ordinal)
                                    && l.Contains("Wi-Fi", StringComparison.Ordinal)),
             "the printer side is named; its address is logged when the service resolves it");
@@ -297,23 +310,6 @@ internal static class ConfigurationLoaderTests
 
         Assert.True(Mentions(ex, "Ethernet 47"), "the offending name must appear");
         Assert.True(Mentions(ex, "Wi-Fi"), "and the real adapters should be listed to help");
-    }
-
-    [TestCase("An adapter with two addresses is refused rather than guessed at")]
-    [Requirement("REQ-CFG-003")]
-    public static void Ambiguous_adapter_is_refused()
-    {
-        var ambiguous = new FakeInventory(
-            new LocalAdapter("Ethernet 2", 13, IsUp: true, SupportsMulticast: true,
-                [IPAddress.Parse("192.168.1.234"), IPAddress.Parse("192.168.1.235")]),
-            new LocalAdapter("Wi-Fi", 11, IsUp: true, SupportsMulticast: true,
-                [IPAddress.Parse("192.168.12.245")]));
-
-        var ex = Assert.Throws<ConfigurationException>(
-            () => _ = ConfigurationLoader.Load(ValidExampleJson, ambiguous),
-            "picking one of two addresses would leave the advertised address to chance");
-
-        Assert.True(Mentions(ex, "several IPv4"), "the ambiguity must be explained");
     }
 
     [TestCase("Malformed JSON is reported as such")]
@@ -622,21 +618,39 @@ internal static class ConfigurationLoaderTests
         Assert.True(Mentions(ex, "also a client interface"), "the clash must be explained plainly");
     }
 
-    [TestCase("An unusable interface is refused with the specific reason")]
-    [Requirement("REQ-CFG-005")]
-    public static void Down_interface_is_refused()
+    // Added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+    // REQ-LIF-010, in place of two tests that held the opposite: "An unusable
+    // interface is refused with the specific reason" (a client adapter that was
+    // down) and "An adapter with two addresses is refused rather than guessed
+    // at" (a client adapter holding two). Edwin West decided on 2026-12-15 that
+    // a client-side adapter is waited for, as the printer-side adapter has been
+    // since REQ-LIF-008. An adapter holding two addresses is not usable by the
+    // rule both waits use, so it is waited on with the reason in the log, and
+    // the advertised address is still never left to chance.
+    [TestCase("A client adapter that is down, holds no address, or holds two, is accepted, to be waited for at startup")]
+    [Requirement("REQ-LIF-010")]
+    public static void Unusable_client_adapter_is_accepted()
     {
-        var machine = new FakeInventory(
-            new LocalAdapter("Ethernet 2", 13, IsUp: false, SupportsMulticast: true,
-                [IPAddress.Parse("192.168.1.234")]),
-            new LocalAdapter("Wi-Fi", 11, IsUp: true, SupportsMulticast: true,
-                [IPAddress.Parse("192.168.12.245")]));
+        LocalAdapter printerSide = new("Wi-Fi", 11, IsUp: true, SupportsMulticast: true,
+            [IPAddress.Parse("192.168.12.245")]);
 
-        var ex = Assert.Throws<ConfigurationException>(
-            () => _ = ConfigurationLoader.Load(ValidExampleJson, machine),
-            "starting on a down adapter would receive nothing, silently");
+        var states = new (string State, LocalAdapter Client)[]
+        {
+            ("down", new LocalAdapter("Ethernet 2", 13, IsUp: false, SupportsMulticast: true,
+                [IPAddress.Parse("192.168.1.234")])),
+            ("holding no address", new LocalAdapter("Ethernet 2", 13, IsUp: true, SupportsMulticast: true, [])),
+            ("holding two addresses", new LocalAdapter("Ethernet 2", 13, IsUp: true, SupportsMulticast: true,
+                [IPAddress.Parse("192.168.1.234"), IPAddress.Parse("192.168.1.235")])),
+        };
 
-        Assert.True(Mentions(ex, "not up"), "the reason must be specific");
+        foreach ((string state, LocalAdapter client) in states)
+        {
+            ServiceConfiguration configuration =
+                ConfigurationLoader.Load(ValidExampleJson, new FakeInventory(client, printerSide));
+
+            Assert.Equal("Ethernet 2", configuration.ClientInterfaceNames[0],
+                $"a client adapter {state} is a state to wait out, not a mistake in the file");
+        }
     }
 }
 

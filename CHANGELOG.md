@@ -44,6 +44,27 @@ was published on 2026-10-07. Later the same day, once 0.1.0 had been
 published, "is the first version meant as a release" became "is the first
 release", and the sentence saying when it was published was added.)
 
+## Unreleased
+
+On `main`, not in any release yet. (Section added 2026-12-15 by Claude, Claude
+Opus 5.5; it becomes the next version's entry when one is made.)
+
+- **A client-side adapter that is not usable at startup is waited for**
+  (REQ-LIF-010). Until now one that was down, held no address or held two was
+  refused when the configuration was loaded, and the service did not start.
+  Each client-side adapter must still exist by name.
+- **A client-side adapter that drops or changes makes the service start over
+  in the same process** (REQ-LIF-011). It is examined every 5 seconds; when it
+  is not usable, or comes back with another IPv4 address, index or set of
+  link-local addresses, the service logs the change, withdraws as at a stop,
+  and starts again from the printer-side wait. Until now the client-side
+  addresses were read once at startup and a change needed a restart. The
+  service still never reconnects an adapter itself (REQ-SEC-007).
+- **Why:** Edwin West decided on 2026-12-15 to connect the printer to the
+  client network by cable and make the machine's Wi-Fi the client side
+  (`docs/findings/2026-12-15-the-printer-stopped-answering-while-its-network-answered.md`).
+- **Shown by tests only.** No build carrying this has run on a network.
+
 ## [0.6.0] - 2026-10-30
 
 The sixth version of SecretPrinter meant as a release. The service now ignores,

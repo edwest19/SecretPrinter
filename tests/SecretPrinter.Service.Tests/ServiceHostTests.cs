@@ -536,4 +536,87 @@ internal static class ServiceHostTests
             $"the first failure is the news, not what followed it; got {thrown?.GetType().Name ?? "nothing"}");
         Assert.Equal(1, told.Count, "and the handler is told of the first failure only");
     }
+
+    // ---- Starting over (REQ-LIF-011) ------------------------------------------
+    //
+    // Added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+    // REQ-LIF-011.
+
+    [TestCase("A run that ends asking to start over is run again, with the reason logged; one that ends without asking ends the service")]
+    [Requirement("REQ-LIF-011")]
+    public static async Task A_start_over_runs_the_service_again()
+    {
+        var log = new CollectingServiceLog();
+        var reasons = new Queue<string?>(["Wi-Fi is not up", "Wi-Fi moved to 192.0.2.43", null]);
+        int runs = 0;
+
+        await ServiceHost.RunStartingOverAsync(
+                _ =>
+                {
+                    runs++;
+                    return Task.FromResult(reasons.Dequeue());
+                },
+                log,
+                CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5))
+            .ConfigureAwait(false);
+
+        Assert.Equal(3, runs, "run again after each start over, and not after a run that did not ask");
+        Assert.True(log.Entries.Any(e => e.Message.Contains("Wi-Fi is not up", StringComparison.Ordinal)),
+            "the first reason is logged");
+        Assert.True(log.Entries.Any(e => e.Message.Contains("Wi-Fi moved to 192.0.2.43", StringComparison.Ordinal)),
+            "and the second");
+    }
+
+    [TestCase("A run that ends while the service is stopping is not run again")]
+    [Requirement("REQ-LIF-011")]
+    public static async Task A_stopping_service_does_not_start_over()
+    {
+        using var stopping = new CancellationTokenSource();
+        int runs = 0;
+
+        await ServiceHost.RunStartingOverAsync(
+                async _ =>
+                {
+                    runs++;
+                    await stopping.CancelAsync().ConfigureAwait(false);
+                    return "Wi-Fi is not up";
+                },
+                new CollectingServiceLog(),
+                stopping.Token)
+            .WaitAsync(TimeSpan.FromSeconds(5))
+            .ConfigureAwait(false);
+
+        Assert.Equal(1, runs, "a stop request wins over a start over");
+    }
+
+    [TestCase("A run that fails is not run again: the failure comes out, as it did before starting over existed")]
+    [Requirement("REQ-LIF-011")]
+    [Requirement("REQ-LIF-004")]
+    public static async Task A_failed_run_is_not_run_again()
+    {
+        int runs = 0;
+        Exception? thrown = null;
+
+        try
+        {
+            await ServiceHost.RunStartingOverAsync(
+                    _ =>
+                    {
+                        runs++;
+                        throw new InvalidOperationException("a listener could not be opened");
+                    },
+                    new CollectingServiceLog(),
+                    CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5))
+                .ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            thrown = ex;
+        }
+
+        Assert.Equal(1, runs, "a failure is not a reason to start over (REQ-LIF-004)");
+        Assert.True(thrown?.Message == "a listener could not be opened", "and the failure is what comes out");
+    }
 }

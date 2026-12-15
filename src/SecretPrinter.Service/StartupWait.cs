@@ -5,6 +5,14 @@
 // Edwin West, for the SecretPrinter project, 2026-09-22, for REQ-LIF-008.
 // Reviewed by a human before merge.
 //
+// ForClientInterfacesAsync added, and the reason Examine gives for a link-local
+// IPv4 address made to say "that adapter's network" where it said "the printer
+// network", since it now examines client-side adapters too, by Claude
+// (Anthropic model, Claude Opus 5.5) at the direction of Edwin West,
+// 2026-12-15, for REQ-LIF-010. Since then startup waits for a third thing:
+// every client-side interface usable, after the printer has answered and
+// before the responder's socket is opened. Reviewed by a human before merge.
+//
 // Purpose:
 //   The two things startup waits for before it offers anything to the client
 //   network: a printer-side interface it can use, and a printer that answers.
@@ -143,8 +151,94 @@ public static class StartupWait
     }
 
     /// <summary>
-    /// Whether the named adapter can be used as the printer-side interface now,
-    /// and if not, why not.
+    /// Returns every client-side interface, in the order configured, once all
+    /// are usable, examining them every <see cref="AdapterCheckInterval"/> until
+    /// then, by the rule of <see cref="Examine"/> (REQ-LIF-010).
+    /// </summary>
+    /// <param name="adapterNames">The client-side adapters named in configuration.</param>
+    /// <param name="inventory">Where the adapters' state is read.</param>
+    /// <param name="log">Where the wait, its reasons and each resolution are recorded.</param>
+    /// <param name="delay">How the loop waits; supplied so tests need not sleep.</param>
+    /// <param name="cancellationToken">Ends the wait; the service is stopping.</param>
+    [Requirement("REQ-LIF-010",
+        "Waits for every client-side adapter instead of refusing to start, examining each by the printer-side rule every five seconds, logging when the wait begins, when its reason changes and when it ends, and returning the interfaces only once every one is usable.")]
+    [Requirement("REQ-CFG-004",
+        "Resolves each configured client-side adapter name to its address and index when the service starts, and logs the resolution.")]
+    [Requirement("REQ-OBS-001",
+        "Logs each client-side interface's configured name, the address and index it resolved to, and its role, once it has been resolved.")]
+    public static async Task<IReadOnlyList<MdnsInterface>> ForClientInterfacesAsync(
+        IReadOnlyList<string> adapterNames,
+        IInterfaceInventory inventory,
+        IServiceLog log,
+        Func<TimeSpan, CancellationToken, Task> delay,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(adapterNames);
+        ArgumentNullException.ThrowIfNull(inventory);
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(delay);
+
+        string? reported = null;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var usable = new List<MdnsInterface>(adapterNames.Count);
+            string? reason = null;
+
+            foreach (string name in adapterNames)
+            {
+                (MdnsInterface? found, string? why) = Examine(name, inventory);
+                if (found is null)
+                {
+                    reason = why;
+                    break;
+                }
+
+                usable.Add(found);
+            }
+
+            if (reason is null)
+            {
+                if (reported is not null)
+                {
+                    log.Info("Every client-side interface is usable. No longer waiting for them.");
+                }
+
+                foreach (MdnsInterface client in usable)
+                {
+                    log.Info($"  {DescribeClientInterface(client)}");
+                }
+
+                return usable;
+            }
+
+            if (!string.Equals(reason, reported, StringComparison.Ordinal))
+            {
+                log.Warn(
+                    $"Waiting for the client-side interface: {reason} Nothing is offered to the client "
+                    + "network until every client-side interface is usable. Checking again every "
+                    + $"{AdapterCheckInterval.TotalSeconds:0} s; this is logged again only if the reason changes.");
+                reported = reason;
+            }
+
+            await delay(AdapterCheckInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The startup line recording how a client-side interface resolved.</summary>
+    public static string DescribeClientInterface(MdnsInterface clientInterface)
+    {
+        ArgumentNullException.ThrowIfNull(clientInterface);
+
+        return $"client interface : {clientInterface.Name} -> {clientInterface.Address} "
+               + $"(index {clientInterface.Index})";
+    }
+
+    /// <summary>
+    /// Whether the named adapter can be used now, on either side, and if not,
+    /// why not.
     /// </summary>
     /// <returns>
     /// The resolved interface and no reason, or no interface and the reason.
@@ -172,7 +266,7 @@ public static class StartupWait
             return (null,
                 $"Interface '{resolved.Name}' holds only the link-local address {resolved.Address}. Windows "
                 + "assigns an address in 169.254.0.0/16 when no DHCP server has answered, so this machine "
-                + "does not yet have an address on the printer network.");
+                + "does not yet have an address on that adapter's network.");
         }
 
         LocalAdapter? adapter = inventory.Adapters.FirstOrDefault(

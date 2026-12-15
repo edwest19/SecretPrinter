@@ -111,6 +111,7 @@ internal static class Program
             typeof(ListenPlanTests),
             typeof(AdvertisementLogTests),
             typeof(AdapterWatchTests),
+            typeof(ClientAdapterWatchTests),
             typeof(ShutdownTests),
             typeof(ProgramVersionTests));
     }

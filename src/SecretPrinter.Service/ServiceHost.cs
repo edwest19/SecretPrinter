@@ -145,6 +145,22 @@
 // See docs/findings/2026-10-22-the-service-hears-the-printer-announce-itself.md.
 // Reviewed by a human before merge.
 //
+// The client side waited for and watched, by Claude (Anthropic model, Claude
+// Opus 5.5) at the direction of Edwin West, 2026-12-15, for REQ-LIF-010 and
+// REQ-LIF-011. RunAsync now logs the configuration and hands over to
+// RunStartingOverAsync, which calls RunOnceAsync, the old body of RunAsync,
+// again each time a run ends because a client-side adapter changed. Within a
+// run, the client-side interfaces are resolved by StartupWait after the
+// printer has answered and before the responder's socket is opened, so the
+// resolver's socket plan no longer depends on them; a ClientAdapterWatch runs
+// next to the AdapterWatch and ends the run when one changes. A part that
+// fails is followed by one more examination, and if a client-side adapter has
+// changed the run starts over rather than the service stopping. No test runs
+// this wiring, as no test runs RunAsync; RunStartingOverAsync and the watch
+// are tested on their own. See
+// docs/findings/2026-12-15-the-printer-stopped-answering-while-its-network-answered.md.
+// Reviewed by a human before merge.
+//
 // Purpose:
 //   Turns seven libraries into a running program: opens the sockets, asks the
 //   printer what it can do, builds an advertisement from that answer, publishes
@@ -197,16 +213,9 @@ public sealed class ServiceHost
 
     /// <summary>
     /// Starts everything, serves until cancelled, then retracts the
-    /// advertisement and closes cleanly.
+    /// advertisement and closes cleanly; and starts everything again, in the
+    /// same process, each time a client-side adapter changes (REQ-LIF-011).
     /// </summary>
-    [Requirement("REQ-OBS-001",
-        "Logs every interface in use, its resolved address and its role, before opening any socket.")]
-    [Requirement("REQ-LIF-002",
-        "Retracts the advertisement, leaves multicast groups and disposes every socket on the way out, whatever ended the run.")]
-    [Requirement("REQ-LIF-004",
-        "Any failure opening a socket propagates out of startup rather than leaving the service half-running. A printer-side interface that is not usable, or a printer that does not answer, is waited for instead (REQ-LIF-008), with nothing offered meanwhile.")]
-    [Requirement("REQ-ADV-021",
-        "Publishes an AAAA record for each preferred link-local address of each client interface, read once at startup, and no other IPv6 address; the relays listen on what is published (RunRelayAsync).")]
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         _log.Info("SecretPrinter starting.");
@@ -217,6 +226,31 @@ public sealed class ServiceHost
             _log.Info($"  {line}");
         }
 
+        await RunStartingOverAsync(RunOnceAsync, _log, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// One run: everything startup does after the configuration is loaded, then
+    /// serving until the service stops or a client-side adapter changes.
+    /// </summary>
+    /// <returns>
+    /// Why a client-side adapter change ended the run, so that it is started
+    /// over (REQ-LIF-011); null when it ended because the service is stopping.
+    /// </returns>
+    [Requirement("REQ-OBS-001",
+        "Logs every interface in use, its resolved address and its role, before opening any socket.")]
+    [Requirement("REQ-LIF-002",
+        "Retracts the advertisement, leaves multicast groups and disposes every socket on the way out, whatever ended the run.")]
+    [Requirement("REQ-LIF-004",
+        "Any failure opening a socket propagates out of startup rather than leaving the service half-running. A printer-side or client-side interface that is not usable, or a printer that does not answer, is waited for instead (REQ-LIF-008, REQ-LIF-010), with nothing offered meanwhile.")]
+    [Requirement("REQ-ADV-021",
+        "Publishes an AAAA record for each preferred link-local address of each client interface, read when the client-side wait ends, at startup and at each start over, and no other IPv6 address; the relays listen on what is published (RunRelayAsync).")]
+    [Requirement("REQ-LIF-010",
+        "Waits for every client-side interface after the printer has answered and before the responder's socket is opened, and reads each one's addresses when that wait ends.")]
+    [Requirement("REQ-LIF-011",
+        "Watches the client-side adapters as offered on and, when one changes, withdraws everything on the client side as at a stop, goodbye included where it can be sent, and returns the reason so that the run is started over.")]
+    private async Task<string?> RunOnceAsync(CancellationToken cancellationToken)
+    {
         // Parsed here, before any socket is opened, so a fingerprint that is
         // not 64 hexadecimal digits stops the service rather than the first
         // print job. ConfigurationLoader already refuses one (REQ-CFG-007);
@@ -252,10 +286,10 @@ public sealed class ServiceHost
         // by the responder (docs/findings/2026-09-14-shared-receive-loop.md).
         // PlanMdnsBindings decides what each socket joins; this method only opens
         // them. The resolver's is opened first, because the printer must answer
-        // before the responder's is opened at all.
-        MdnsSocketPlan plan = PlanMdnsBindings(_configuration.ClientInterfaces, printerInterface);
-
-        using MdnsSocket resolverSocket = MdnsSocket.Open(plan.Resolver);
+        // before the responder's is opened at all, and the client-side
+        // interfaces are not resolved until then (REQ-LIF-010); the resolver's
+        // plan does not depend on them.
+        using MdnsSocket resolverSocket = MdnsSocket.Open(PlanMdnsBindings([], printerInterface).Resolver);
         MdnsSocketConfiguration resolverConfiguration = resolverSocket.ReadBackConfiguration();
 
         _log.Info($"Resolver socket: bound {resolverConfiguration.LocalEndPoint} "
@@ -286,7 +320,7 @@ public sealed class ServiceHost
         using var printerSide = new PrinterSide(
             printerInterface,
             resolverSocket,
-            reopenOn => MdnsSocket.Open(PlanMdnsBindings(_configuration.ClientInterfaces, reopenOn).Resolver),
+            reopenOn => MdnsSocket.Open(PlanMdnsBindings([], reopenOn).Resolver),
             () => StartupWait.Examine(_configuration.PrinterInterfaceName, SystemInterfaceInventory.Instance),
             _log,
             announcements: announcements);
@@ -326,6 +360,30 @@ public sealed class ServiceHost
             _log.Info(StoppedWhileWithdrawn);
             throw;
         }
+
+        // The client side, now that the printer has answered and before the
+        // responder's socket is opened (REQ-LIF-010). Each interface's address
+        // and index are read here, at startup and at each start over
+        // (REQ-LIF-011), and nothing on the client side is opened until every
+        // one is usable.
+        IReadOnlyList<MdnsInterface> clientInterfaces;
+        try
+        {
+            clientInterfaces = await StartupWait.ForClientInterfacesAsync(
+                    _configuration.ClientInterfaceNames,
+                    SystemInterfaceInventory.Instance,
+                    _log,
+                    (wait, token) => Task.Delay(wait, token),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _log.Info(StoppedWhileWithdrawn);
+            throw;
+        }
+
+        MdnsSocketPlan plan = PlanMdnsBindings(clientInterfaces, printerInterface);
 
         using MdnsSocket responderSocket = MdnsSocket.Open(plan.Responder);
         MdnsSocketConfiguration socketConfiguration = responderSocket.ReadBackConfiguration();
@@ -379,7 +437,8 @@ public sealed class ServiceHost
             _configuration.ListenPort);
 
         var advertised = new List<AdvertisedInterface>();
-        foreach (MdnsInterface client in _configuration.ClientInterfaces)
+        var offeredOn = new List<ClientSideState>();
+        foreach (MdnsInterface client in clientInterfaces)
         {
             // The IPv6 companion is matched by address, because that is the one
             // thing the two entries for an adapter share: MdnsInterfaceResolver
@@ -401,9 +460,11 @@ public sealed class ServiceHost
 
             // The interface's preferred link-local addresses: the only IPv6
             // addresses the service publishes, and the relay listens on exactly
-            // what is published (REQ-ADV-021; ListenPlan). Read once, here, as
-            // the IPv4 address is; a restart picks up new ones.
+            // what is published (REQ-ADV-021; ListenPlan). Read here, at
+            // startup and at each start over, as the IPv4 address is; the
+            // client watch starts over when they change (REQ-LIF-011).
             IReadOnlyList<IPAddress> linkLocal = MdnsInterfaceResolver.ResolveLinkLocal(companion);
+            offeredOn.Add(new ClientSideState(client, linkLocal));
             if (linkLocal.Count == 0)
             {
                 _log.Warn($"{client.Name} holds no preferred IPv6 link-local address, so no AAAA record is "
@@ -444,6 +505,9 @@ public sealed class ServiceHost
 
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var running = new List<Task>();
+
+        // Set when a client-side adapter change ends this run (REQ-LIF-011).
+        string? startOver = null;
 
         try
         {
@@ -499,6 +563,30 @@ public sealed class ServiceHost
 
             running.Add(adapterWatch.WatchAsync(stopping.Token));
 
+            // The client-side adapters examined every five seconds, by the
+            // same rule, against what this run is offering on. The first
+            // change ends the run: every part is stopped, the goodbye below is
+            // sent where it can be, and RunStartingOverAsync starts again from
+            // the printer-side wait (REQ-LIF-011). The printer-side adapter
+            // alone never does this; AdapterWatch covers it (REQ-RES-010).
+            var clientWatch = new ClientAdapterWatch(
+                offeredOn,
+                name => StartupWait.Examine(name, SystemInterfaceInventory.Instance),
+                usable => MdnsInterfaceResolver.ResolveLinkLocal(MdnsInterfaceResolver.ResolveIPv6(usable)),
+                _log);
+
+            running.Add(WatchClientSideAsync());
+
+            async Task WatchClientSideAsync()
+            {
+                string? reason = await clientWatch.WatchAsync(stopping.Token).ConfigureAwait(false);
+                if (reason is not null)
+                {
+                    startOver = reason;
+                    await stopping.CancelAsync().ConfigureAwait(false);
+                }
+            }
+
             foreach (AdvertisedInterface entry in advertised)
             {
                 running.Add(RunRelayAsync(entry, printerSide, ippsInstance, printerPin, offering, watch, stopping.Token));
@@ -510,16 +598,34 @@ public sealed class ServiceHost
                     running,
                     failure =>
                     {
+                        // A part can fail because a client-side adapter went
+                        // away under it, before the watch's next examination.
+                        // The adapters are examined once more here: if one has
+                        // changed, the run is started over (REQ-LIF-011)
+                        // rather than the service stopped.
+                        startOver ??= clientWatch.CheckOnce();
+
                         _log.Error(
-                            "A part of the service failed, so the whole service is stopping: "
+                            (startOver is null
+                                ? "A part of the service failed, so the whole service is stopping: "
+                                : "A part of the service failed after a client-side interface changed, so the "
+                                  + "service starts over rather than stopping: ")
                             + $"{failure.GetType().Name}: {failure.Message}");
                         return stopping.CancelAsync();
                     })
                 .ConfigureAwait(false);
         }
+        catch (Exception ex) when (ex is not OperationCanceledException
+                                   && startOver is not null
+                                   && !cancellationToken.IsCancellationRequested)
+        {
+            _log.Info("Withdrawing from the client side, to start over.");
+        }
         catch (OperationCanceledException)
         {
-            _log.Info("Stopping.");
+            _log.Info(startOver is not null && !cancellationToken.IsCancellationRequested
+                ? "Withdrawing from the client side, to start over."
+                : "Stopping.");
         }
         finally
         {
@@ -542,8 +648,12 @@ public sealed class ServiceHost
             ResponderActivity activity = responder.Activity;
             _log.Info(activity.DescribeServed());
             _log.Info(activity.DescribeByTransport());
-            _log.Info("SecretPrinter stopped.");
+            _log.Info(startOver is not null && !cancellationToken.IsCancellationRequested
+                ? "Withdrawn from the client side; every socket of this run is closed."
+                : "SecretPrinter stopped.");
         }
+
+        return cancellationToken.IsCancellationRequested ? null : startOver;
     }
 
     /// <summary>
@@ -626,6 +736,37 @@ public sealed class ServiceHost
         }
 
         await failed.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs the service, and runs it again each time a run ends asking to start
+    /// over, until a run ends without asking or the service is stopping
+    /// (REQ-LIF-011).
+    /// </summary>
+    /// <param name="runOnce">One run; returns why it ended asking to start over, or null.</param>
+    /// <param name="log">Where each start over is recorded.</param>
+    /// <param name="cancellationToken">The service is stopping.</param>
+    [Requirement("REQ-LIF-011",
+        "Runs the service again, in the same process, each time a run ends asking to start over, logging why; ends when a run ends without asking or the service is stopping; and lets a failure out as it is, never starting over on one (REQ-LIF-004).")]
+    public static async Task RunStartingOverAsync(
+        Func<CancellationToken, Task<string?>> runOnce,
+        IServiceLog log,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(runOnce);
+        ArgumentNullException.ThrowIfNull(log);
+
+        while (true)
+        {
+            string? reason = await runOnce(cancellationToken).ConfigureAwait(false);
+
+            if (reason is null || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            log.Info($"Starting again, as at startup, because: {reason}");
+        }
     }
 
     /// <summary>Accepts and relays print jobs on one client interface.</summary>
