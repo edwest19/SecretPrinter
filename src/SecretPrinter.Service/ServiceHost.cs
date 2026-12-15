@@ -628,6 +628,25 @@ public sealed class ServiceHost
         await failed.ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Runs the service, and runs it again each time a run ends asking to start
+    /// over, until a run ends without asking or the service is stopping
+    /// (REQ-LIF-011).
+    /// </summary>
+    /// <remarks>
+    /// A stub added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+    /// the failing tests for REQ-LIF-011, so that they build. It is replaced when
+    /// REQ-LIF-011 is built.
+    /// </remarks>
+    /// <param name="runOnce">One run; returns why it ended asking to start over, or null.</param>
+    /// <param name="log">Where each start over is recorded.</param>
+    /// <param name="cancellationToken">The service is stopping.</param>
+    public static Task RunStartingOverAsync(
+        Func<CancellationToken, Task<string?>> runOnce,
+        IServiceLog log,
+        CancellationToken cancellationToken) =>
+        throw new NotImplementedException("REQ-LIF-011 is not built yet.");
+
     /// <summary>Accepts and relays print jobs on one client interface.</summary>
     [Requirement("REQ-PXY-001",
         "Binds the listeners to the client interface's own published addresses, never the wildcard, so jobs cannot be accepted on the printer network.")]

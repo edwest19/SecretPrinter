@@ -130,6 +130,18 @@ public sealed class ServiceConfiguration
     public IReadOnlyList<MdnsInterface> ClientInterfaces { get; }
 
     /// <summary>
+    /// The client-side adapters by the names Windows gives them, resolved by the
+    /// service once each is usable (REQ-LIF-010).
+    /// </summary>
+    /// <remarks>
+    /// A stub added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+    /// the failing tests for REQ-LIF-010, so that they build. It is replaced when
+    /// REQ-LIF-010 is built.
+    /// </remarks>
+    public IReadOnlyList<string> ClientInterfaceNames =>
+        throw new NotImplementedException("REQ-LIF-010 is not built yet.");
+
+    /// <summary>
     /// The adapter on the network the real printer is on, by the name Windows
     /// gives it. It existed when the configuration was loaded and is not a
     /// client interface; its address is resolved by the service once the

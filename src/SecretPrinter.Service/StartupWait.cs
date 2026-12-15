@@ -143,6 +143,23 @@ public static class StartupWait
     }
 
     /// <summary>
+    /// Returns every client-side interface once all are usable, examining each
+    /// every <see cref="AdapterCheckInterval"/> until then (REQ-LIF-010).
+    /// </summary>
+    /// <remarks>
+    /// A stub added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+    /// the failing tests for REQ-LIF-010, so that they build. It is replaced when
+    /// REQ-LIF-010 is built.
+    /// </remarks>
+    public static Task<IReadOnlyList<MdnsInterface>> ForClientInterfacesAsync(
+        IReadOnlyList<string> adapterNames,
+        IInterfaceInventory inventory,
+        IServiceLog log,
+        Func<TimeSpan, CancellationToken, Task> delay,
+        CancellationToken cancellationToken) =>
+        throw new NotImplementedException("REQ-LIF-010 is not built yet.");
+
+    /// <summary>
     /// Whether the named adapter can be used as the printer-side interface now,
     /// and if not, why not.
     /// </summary>

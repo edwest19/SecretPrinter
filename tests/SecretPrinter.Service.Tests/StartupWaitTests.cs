@@ -357,4 +357,118 @@ internal static class StartupWaitTests
 
         Assert.False(Logged(log, LogLevel.Information, "answered"), "no answer may be reported when none came");
     }
+
+    // ---- The client side (REQ-LIF-010) ----------------------------------------
+    //
+    // Added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+    // REQ-LIF-010. The client-side adapters' addresses are from 192.0.2.0/24,
+    // the block RFC 5737 sets aside for documentation.
+
+    private static LocalAdapter ClientSide(string name, int index, bool up, params IPAddress[] addresses) =>
+        new(name, index, up, true, addresses, null,
+            [.. addresses.Select(a => new LocalIPv4Address(a, LocalAddressCondition.Preferred))]);
+
+    [TestCase("A client-side adapter that is not usable is waited for, and returned once it is, with its address and index logged")]
+    [Requirement("REQ-LIF-010")]
+    [Requirement("REQ-CFG-004")]
+    [Requirement("REQ-OBS-001")]
+    public static void Client_side_adapter_is_waited_for()
+    {
+        IPAddress address = IPAddress.Parse("192.0.2.42");
+        var inventory = new ChangingInventory(ClientSide("Wi-Fi", 7, up: false, address));
+        var waits = new List<TimeSpan>();
+        var log = new CollectingServiceLog();
+
+        IReadOnlyList<MdnsInterface> found = StartupWait.ForClientInterfacesAsync(
+                ["Wi-Fi"],
+                inventory,
+                log,
+                Recording(waits, (2, () => inventory.Adapters = [ClientSide("Wi-Fi", 7, up: true, address)])),
+                CancellationToken.None)
+            .GetAwaiter().GetResult();
+
+        Assert.Equal(1, found.Count, "one client-side adapter was named");
+        Assert.Equal(address, found[0].Address, "returned with the address it holds once usable");
+        Assert.Equal(7, found[0].Index, "and its index");
+        Assert.Equal(2, waits.Count, "examined again after each wait until usable, and not after");
+        Assert.True(waits.All(w => w == StartupWait.AdapterCheckInterval), "at the startup wait's interval");
+        Assert.Equal(1, Warnings(log), "the wait is logged when it begins, and not at every examination");
+        Assert.True(Logged(log, LogLevel.Warning, "Wi-Fi"), "naming the adapter");
+        Assert.True(Logged(log, LogLevel.Information, "No longer waiting"), "and when it ends");
+        Assert.True(Logged(log, LogLevel.Information, "client interface : Wi-Fi -> 192.0.2.42 (index 7)"),
+            "the resolution is logged, so the log shows which address the service offers on");
+    }
+
+    [TestCase("Every client-side adapter must be usable before the wait ends")]
+    [Requirement("REQ-LIF-010")]
+    public static void Every_client_side_adapter_is_waited_for()
+    {
+        var inventory = new ChangingInventory(
+            ClientSide("Ethernet", 3, up: true, IPAddress.Parse("192.0.2.10")),
+            ClientSide("Wi-Fi", 7, up: false, IPAddress.Parse("192.0.2.42")));
+        var waits = new List<TimeSpan>();
+
+        IReadOnlyList<MdnsInterface> found = StartupWait.ForClientInterfacesAsync(
+                ["Ethernet", "Wi-Fi"],
+                inventory,
+                new CollectingServiceLog(),
+                Recording(waits, (3, () => inventory.Adapters =
+                [
+                    ClientSide("Ethernet", 3, up: true, IPAddress.Parse("192.0.2.10")),
+                    ClientSide("Wi-Fi", 7, up: true, IPAddress.Parse("192.0.2.42")),
+                ])),
+                CancellationToken.None)
+            .GetAwaiter().GetResult();
+
+        Assert.Equal(3, waits.Count, "one usable adapter is not enough: nothing is offered on part of the client side");
+        Assert.Equal(2, found.Count, "both are returned");
+        Assert.Equal("Ethernet", found[0].Name, "in the order the configuration gives");
+        Assert.Equal("Wi-Fi", found[1].Name, "in the order the configuration gives");
+    }
+
+    [TestCase("A client-side adapter holding two addresses is waited on, with the reason, never guessed at")]
+    [Requirement("REQ-LIF-010")]
+    public static void Client_side_adapter_with_two_addresses_is_not_guessed_at()
+    {
+        var inventory = new ChangingInventory(
+            ClientSide("Wi-Fi", 7, up: true, IPAddress.Parse("192.0.2.42"), IPAddress.Parse("192.0.2.43")));
+        var waits = new List<TimeSpan>();
+        var log = new CollectingServiceLog();
+
+        IReadOnlyList<MdnsInterface> found = StartupWait.ForClientInterfacesAsync(
+                ["Wi-Fi"],
+                inventory,
+                log,
+                Recording(waits, (1, () => inventory.Adapters =
+                    [ClientSide("Wi-Fi", 7, up: true, IPAddress.Parse("192.0.2.43"))])),
+                CancellationToken.None)
+            .GetAwaiter().GetResult();
+
+        Assert.True(Logged(log, LogLevel.Warning, "several IPv4"),
+            "picking one of two addresses would leave the advertised address to chance, so the reason is logged");
+        Assert.Equal(IPAddress.Parse("192.0.2.43"), found[0].Address, "and the one address it then holds is used");
+    }
+
+    [TestCase("A stop request ends the client-side wait")]
+    [Requirement("REQ-LIF-010")]
+    public static void Stop_ends_the_client_side_wait()
+    {
+        var inventory = new ChangingInventory(ClientSide("Wi-Fi", 7, up: false, IPAddress.Parse("192.0.2.42")));
+        using var stopping = new CancellationTokenSource();
+
+        Assert.Throws<OperationCanceledException>(
+            () => _ = StartupWait.ForClientInterfacesAsync(
+                    ["Wi-Fi"],
+                    inventory,
+                    new CollectingServiceLog(),
+                    (_, token) =>
+                    {
+                        stopping.Cancel();
+                        token.ThrowIfCancellationRequested();
+                        return Task.CompletedTask;
+                    },
+                    stopping.Token)
+                .GetAwaiter().GetResult(),
+            "a stop request must end the wait rather than be absorbed by it");
+    }
 }
