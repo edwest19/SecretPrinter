@@ -60,10 +60,17 @@ release", and the sentence saying when it was published was added.)
   it; CI does both on every pull request. The package is not a release, and
   releases are still the signed zip. No code of the service changed.
 - **Tests.** `ManifestRulesTests`, 3 tests in `SecretPrinter.Service.Tests`.
-- **Not shown yet.** Whether Windows registers and runs the packaged service,
-  whether it may write its log in `C:\ProgramData\SecretPrinter` from the
-  package, and whether removing the package removes the service. The trial in
-  `docs/operating.md`, "As an MSIX package", is to find out.
+- **Where it has run.** On 2026-12-16 the unpacked package was registered with
+  developer mode on, on the development machine and on FIOS-STB-01. Windows
+  made the service as declared, it wrote its log in
+  `C:\ProgramData\SecretPrinter`, on FIOS-STB-01 it announced the printer and
+  relayed an iPhone's connections, and removing the package removed the
+  service. See
+  `docs/findings/2026-12-16-the-service-ran-from-an-msix-package-on-two-machines.md`.
+  `docs/operating.md` now says to point the firewall rules at the package's
+  program, and that packing needs the Windows SDK and registering does not.
+- **Not shown yet.** A signed `.msix` installed from the file, a start at boot
+  from the package, and an update.
 
 ## [0.7.0] - 2026-12-15
 
