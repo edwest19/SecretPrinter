@@ -111,8 +111,13 @@
          pre-release first for the first version to carry the MSIX package
          (REQ-DIST-012 to REQ-DIST-016), whose steps of the release workflow
          have not yet run. The package's version in
-         packaging/msix/Package.appxmanifest is 0.8.0.0. -->
-    <Version>0.8.0-rc.1</Version>
+         packaging/msix/Package.appxmanifest is 0.8.0.0.
+
+         Set to 0.8.0 on 2026-12-16 by Claude (Anthropic model, Claude Opus
+         5.5) at the direction of Edwin West, for the eighth release, after
+         0.8.0-rc.1 was published and installed from its .msix on FIOS-STB-01.
+         The package's version stays 0.8.0.0. -->
+    <Version>0.8.0</Version>
   </PropertyGroup>
 
   <PropertyGroup>
