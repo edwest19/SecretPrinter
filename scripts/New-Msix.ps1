@@ -9,7 +9,8 @@
 #   Makes the unsigned MSIX package of the service for the packaged-service
 #   trial (README REQ-DIST-012 to REQ-DIST-014):
 #     1. publish-release.ps1 makes the release folder (the service and the
-#        probe, self-contained, win-x64) in <OutputDirectory>\layout.
+#        probe, self-contained, win-x64) in <OutputDirectory>\layout, or,
+#        with -ReleaseFolder, an existing release folder is copied there.
 #     2. packaging\msix\Package.appxmanifest is copied there as
 #        AppxManifest.xml, with three plain logo images the manifest names,
 #        drawn here so that no image file is kept in the repository.
@@ -36,7 +37,12 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [string] $OutputDirectory
+    [string] $OutputDirectory,
+
+    # A release folder that already exists, such as the one the release
+    # workflow has just signed. When it is given, its files are copied into the
+    # layout and publish-release.ps1 is not run. Added 2026-12-16 for Task 12.
+    [string] $ReleaseFolder
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,10 +69,20 @@ if ($manifest.Package.Identity.Version -ne $packageVersion) {
           "but Directory.Build.props's '$version' makes '$packageVersion'. Change the manifest to match."
 }
 
-# 1. The release folder.
-& (Join-Path $repository 'publish-release.ps1') -OutputDirectory $layout
+# 1. The release folder: made here, or copied from the one given.
+if ($ReleaseFolder) {
+    $source = (Resolve-Path -LiteralPath $ReleaseFolder).ProviderPath
+    New-Item -ItemType Directory -Path $layout -Force | Out-Null
+    Copy-Item -Path (Join-Path $source '*') -Destination $layout -Recurse
+    if (Test-Path -LiteralPath (Join-Path $layout 'AppxManifest.xml')) {
+        throw "'$source' already holds an AppxManifest.xml. A release folder never does; nothing was packed."
+    }
+}
+else {
+    & (Join-Path $repository 'publish-release.ps1') -OutputDirectory $layout
+}
 if (-not (Test-Path -LiteralPath (Join-Path $layout 'SecretPrinter.Service.exe'))) {
-    throw "publish-release.ps1 did not produce SecretPrinter.Service.exe in '$layout'."
+    throw "The release folder in '$layout' holds no SecretPrinter.Service.exe."
 }
 
 # 2. The manifest and the three images it names.
@@ -103,5 +119,5 @@ if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed with exit code $LASTEXITC
 Write-Host ""
 Write-Host "makeappx  : $($makeappx.FullName)"
 Write-Host "Layout    : $layout"
-Write-Host "Package   : $package (unsigned)"
+Write-Host "Package   : $package (not signed by this script)"
 Write-Host "SHA-256   : $((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash)"

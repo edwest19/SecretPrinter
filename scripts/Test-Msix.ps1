@@ -118,6 +118,25 @@ else {
     }
 }
 
+# REQ-DIST-015, added 2026-12-16: exactly one package extension, the firewall
+# rules for the service, inbound UDP 5353 and TCP 631 on private networks.
+$ns.AddNamespace('desktop2', 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/2')
+$packageExtensions = @($manifest.SelectNodes('/m:Package/m:Extensions/*', $ns))
+$firewall = @($manifest.SelectNodes("/m:Package/m:Extensions/desktop2:Extension[@Category='windows.firewallRules']/desktop2:FirewallRules", $ns))
+if ($packageExtensions.Count -ne 1 -or $firewall.Count -ne 1) {
+    $problems.Add("There are $($packageExtensions.Count) package extensions and $($firewall.Count) FirewallRules, not one of each.")
+}
+else {
+    if ($firewall[0].Executable -ne 'SecretPrinter.Service.exe') { $problems.Add("The firewall rules are for '$($firewall[0].Executable)'.") }
+    $rules = @($firewall[0].ChildNodes | Where-Object { $_.NodeType -eq 'Element' } | ForEach-Object {
+        "$($_.LocalName) $($_.Direction) $($_.IPProtocol) $($_.Profile) $($_.LocalPortMin) $($_.LocalPortMax) $($_.RemotePortMin)$($_.RemotePortMax)".Trim()
+    } | Sort-Object)
+    $expectedRules = 'Rule in TCP private 631 631|Rule in UDP private 5353 5353'
+    if (($rules -join '|') -ne $expectedRules) {
+        $problems.Add("The firewall rules are '$($rules -join ' | ')', not '$expectedRules'.")
+    }
+}
+
 if ($problems.Count -gt 0) {
     $problems | ForEach-Object { Write-Host "FAIL: $_" }
     throw "$($problems.Count) problem(s) in '$Path'."
