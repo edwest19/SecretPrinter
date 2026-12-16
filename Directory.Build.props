@@ -96,8 +96,16 @@
          a sign of a conflict over its own names, only from a response sent to
          the mDNS group from port 5353 (REQ-RES-012, REQ-ADV-030), to believe
          no answer for more than 120 seconds (REQ-RES-013), and whose probe
-         keeps only a reply to its own question (REQ-SEC-018). -->
-    <Version>0.6.0</Version>
+         keeps only a reply to its own question (REQ-SEC-018).
+
+         Set to 0.7.0 on 2026-12-15 by Claude (Anthropic model, Claude Opus
+         5.5) at the direction of Edwin West, the number he chose that day for
+         the seventh release, the first to ask the printer by unicast from a
+         socket of each lookup's own (REQ-RES-014), to wait for a client-side
+         adapter that is not usable at startup and start over when one drops
+         or changes (REQ-LIF-010, REQ-LIF-011), and to ask the printer before
+         withdrawing it when its answer has run out unasked (REQ-RES-008). -->
+    <Version>0.7.0</Version>
   </PropertyGroup>
 
   <PropertyGroup>

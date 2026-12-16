@@ -252,7 +252,16 @@ in the commit that sets the version to 0.6.0, the four entries on releases up
 to 0.5.0 for REQ-RES-012, REQ-RES-013, REQ-ADV-030 and REQ-SEC-018 were
 changed to name 0.6.0 as the first version to carry each correction, and later
 that day, once 0.6.0 had been published, they were made exact; the other
-entries were not checked again that day.)
+entries were not checked again that day. On 2026-12-15 the entry on a
+client-side network that drops was rewritten (REQ-LIF-010, REQ-LIF-011), the
+entry on a service that fails after it has started given a sentence, the entry
+on releases up to 0.6.0 asking the printer from port 5353 added (REQ-RES-014),
+and a note added to the entry on releases up to 0.5.0 taking a unicast
+response; later that day, in the commit that sets the version to 0.7.0, the
+entries on the client-side network and on asking from port 5353, and that
+note, were changed to name 0.7.0 as the first version to carry each change and
+to say what ran on FIOS-STB-01; the other entries were not checked again that
+day.)
 
 - **A print attempt can reach the printer and send no job.** On 2026-10-01 and
   2026-10-02, in three attempts, an iPhone connected through the proxy, had
@@ -414,12 +423,23 @@ entries were not checked again that day.)
   service start over in the same process, about every 5 seconds at most.
   The service does not reconnect a dropped Wi-Fi (REQ-SEC-007), so the
   printer stays withdrawn until Windows or something else reconnects it. A
-  change shorter than 5 seconds can be missed. Shown by tests only: no build
-  carrying this has run on a network.
+  change shorter than 5 seconds can be missed. Run on FIOS-STB-01 on
+  2026-12-15 in builds from source: after the Wi-Fi was turned off and on, and
+  after a start with the Wi-Fi off, the printer was offered again and an
+  iPhone printed. In a build of `795175f` the printer was then withdrawn and
+  offered again within four seconds, because the printer watch started from an
+  answer that had run out; since `048b330` the printer is asked first
+  (REQ-RES-008), and in a build of it the printer was not withdrawn
+  ([finding](docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md)).
+  Release `0.7.0` is the first to carry these changes; releases up to `0.6.0`
+  refuse to start when a client-side adapter is not usable, and need a
+  restart when its address changes.
   (Rewritten 2026-12-15 by Claude, Claude Opus 5.5, with REQ-LIF-010 and
   REQ-LIF-011. It was headed "A change of address on the client side needs a
   restart", and said the client interface's addresses are read once, at
-  startup.)
+  startup. Changed the same day in the commit that sets the version to 0.7.0:
+  it said "Shown by tests only: no build carrying this has run on a
+  network.")
 - **A connection that is open when the service stops, or when it withdraws the
   printer, is cut, and the log has no line for its end** (REQ-PXY-009).
 - **Three things RFC 6762 asks about the timing of answers are not done**
@@ -530,7 +550,8 @@ entries were not checked again that day.)
   carries the correction". Made exact later that day, once 0.6.0 had been
   published: it said "`0.6.0`, the sixth version meant as a release, is the
   first to carry the correction".) (Note, 2026-12-15, by Claude, Claude Opus
-  5.5: since REQ-RES-014, on `main` and in no release yet, every question sets
+  5.5: since REQ-RES-014, which release `0.7.0` is the first to carry, every
+  question sets
   the unicast-response bit and a lookup takes the printer's unicast answer to
   it, as REQ-RES-012 now says; see the next entry.)
 - **Releases up to 0.6.0 ask the printer from port 5353 and take only an
@@ -542,10 +563,16 @@ entries were not checked again that day.)
   held the service's questions and nothing from the printer
   ([finding](docs/findings/2026-12-15-behind-the-access-point-the-printer-answered-the-probe-and-not-the-service.md)).
   Changed on `main` (REQ-RES-014): every question is asked from a socket of
-  its own on a temporary port, and the printer answers it by unicast. Shown
-  by tests; not yet run on a network. Such answers carry a TTL of 10 seconds,
-  so while the printer is reachable the service asks it about every 8
-  seconds. (Entry added 2026-12-15 by Claude, Claude Opus 5.5.)
+  its own on a temporary port, and the printer answers it by unicast. Such
+  answers carry a TTL of 10 seconds, so while the printer is reachable the
+  service asks it about every 8 seconds. Run on FIOS-STB-01 later on
+  2026-12-15, in a build from source of `795175f`, with the printer behind the
+  access point: it was found, and an iPhone printed; the interval of about 8
+  seconds was not observed in the log
+  ([finding](docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md)).
+  Release `0.7.0` is the first to carry it. (Entry added 2026-12-15 by Claude,
+  Claude Opus 5.5. Changed the same day in the commit that sets the version to
+  0.7.0: it said "Shown by tests; not yet run on a network.")
 - **Releases up to 0.5.0 believe an answer from the printer-side network for
   as long as its TTL says, however long.** A device on that network that
   answered one of the service's questions with a very long TTL would have its
@@ -1288,7 +1315,9 @@ the fifth version meant as a release."; made exact the same day, once it had
 been published.) `0.6.0`, published on 2026-10-30, is the sixth. (Sentence
 added 2026-10-30 by Claude, Claude Opus 5.5, in the commit that sets the
 version to 0.6.0, as "`0.6.0` is the sixth version meant as a release."; made
-exact the same day, once it had been published.)
+exact the same day, once it had been published.) `0.7.0` is the seventh
+version meant as a release. (Sentence added 2026-12-15 by Claude, Claude Opus
+5.5, in the commit that sets the version to 0.7.0.)
 (Note, 2026-10-07, by Claude, Claude Opus 5.5: `0.1.0-rc.3` is a pre-release for testing, not a release; see
 `CHANGELOG.md`. It was published that day.) (Corrected 2026-10-08 by Claude,
 Claude Opus 5.5, in the commit that sets the version to 0.1.0: the sentence
