@@ -1426,6 +1426,79 @@ Two honest limitations of this procedure:
 
 Verified on FIOS-STB-01, 2026-09-19.
 
+### As an MSIX package (a trial, not a release)
+
+*Added 2026-12-16 by Claude (Anthropic model, Claude Opus 5.5) at the
+direction of Edwin West, for README REQ-DIST-012 to REQ-DIST-014. Nothing in
+this section has been run on a machine yet; each step says what to read, and a
+finding will record what it showed.*
+
+This installs the same programs as a release, inside an MSIX package that
+registers the service itself. The package is **unsigned** and is not a
+release: only the zip of a release, checked as "Checking a release before you
+install it" says, is official. Windows installs it only from its unpacked
+folder, with developer mode on, which is how the trial runs it (Edwin West's
+choice, 2026-12-16).
+
+What the package declares (`packaging/msix/Package.appxmanifest`): the
+capabilities `runFullTrust` and `packagedServices`, and one service named
+`SecretPrinter`, started automatically as `NT AUTHORITY\LocalService` with the
+same arguments as the `sc.exe` line above. Its configuration and log stay in
+`C:\ProgramData\SecretPrinter`, so removing the package leaves them.
+
+**Before you start.** The machine must not already have a service named
+`SecretPrinter`: remove one installed by the steps above first, as
+"Uninstalling" says, but keep `C:\ProgramData\SecretPrinter` and its
+configuration. If that folder does not exist yet, make it, grant
+`LocalService` its permission and put the configuration in it, as the first
+steps of "As a Windows service" say. The package cannot do that.
+
+**1. Turn on developer mode.** Settings → Update & Security → For developers →
+Developer mode.
+
+**2. Make the package**, from a clone of the repository, into a new folder
+outside it:
+
+```powershell
+cd C:\Users\edwes\source\repos\SecretPrinter; .\scripts\New-Msix.ps1 -OutputDirectory C:\Users\edwes\msix-trial; .\scripts\Test-Msix.ps1 -Path C:\Users\edwes\msix-trial\SecretPrinter-0.7.0-win-x64.msix
+```
+
+The last line should read `PASS`.
+
+**3. Register the unpacked folder.** Run as Administrator:
+
+```powershell
+Add-AppxPackage -Register C:\Users\edwes\msix-trial\layout\AppxManifest.xml
+```
+
+**4. Read what Windows made of it.** Run as Administrator:
+
+```powershell
+Get-AppxPackage -Name 7eada717-64ac-4abb-9b48-8fcd37920834 | Select-Object Name, Version, InstallLocation, SignatureKind; sc.exe qc SecretPrinter; Get-Service SecretPrinter; Get-Content C:\ProgramData\SecretPrinter\secretprinter.log -Tail 5
+```
+
+`SERVICE_START_NAME` should read `NT AUTHORITY\LocalService`, `START_TYPE`
+`AUTO_START`, and `BINARY_PATH_NAME` should carry the arguments. The log should
+gain a version line, then the lines of a start as in "Reading the log". Then
+print a page from an iPhone.
+
+**5. Remove it,** and check that the service went with it. Run as
+Administrator:
+
+```powershell
+Get-AppxPackage -Name 7eada717-64ac-4abb-9b48-8fcd37920834 | Remove-AppxPackage; sc.exe query SecretPrinter
+```
+
+`sc.exe` should report that the service does not exist (error 1060). Then turn
+developer mode off again, and put back the service you removed before step 1,
+if there was one.
+
+What the trial is to find out, since Microsoft's pages on `desktop6:Service`
+do not say: whether a package registered this way gets its service at all;
+whether the service, running from the package, may write its log in
+`C:\ProgramData\SecretPrinter`; and whether removing the package stops and
+removes the service.
+
 ---
 
 ## What you will see on an iPhone
