@@ -64,7 +64,7 @@ release", and the sentence saying when it was published was added.)
   developer mode on, on the development machine and on FIOS-STB-01. Windows
   made the service as declared, it wrote its log in
   `C:\ProgramData\SecretPrinter`, on FIOS-STB-01 it announced the printer and
-  relayed an iPhone's connections, and removing the package removed the
+  opened an iPhone's connections to the printer over TLS (no page is shown to have printed through it; the page printed that day went through release 0.7.0, put back afterwards), and removing the package removed the
   service. See
   `docs/findings/2026-12-16-the-service-ran-from-an-msix-package-on-two-machines.md`.
   `docs/operating.md` now says to point the firewall rules at the package's

@@ -12,9 +12,10 @@ type `WIN32_PACKAGED_PROCESS`, `AUTO_START`, running as
 it at once. On both, the service wrote its log in
 `C:\ProgramData\SecretPrinter` itself. On FIOS-STB-01, with its configuration,
 it announced the printer three seconds after the package was registered and
-relayed connections from an iPhone over TLS to the printer, the certificate
-matching the pinned fingerprint. On both, removing the package removed the
-service. The service's code is the same as release 0.7.0's; only the way it is
+opened connections from an iPhone over TLS to the printer, the certificate
+matching the pinned fingerprint; the page that then printed went through
+release 0.7.0, put back after the package was removed, not through the
+package. On both, removing the package removed the service. The service's code is the same as release 0.7.0's; only the way it is
 installed differed.**
 
 No IPv6 address, hardware address, network name or device name appears in this
@@ -77,15 +78,27 @@ about 17:23:49Z. `Get-Service` gave `Running`. The log gave, in the order of
 any start: the advertisement copied from the printer with what was dropped and
 why, answering on the client-side Wi-Fi adapter, the probe for the advertised
 names clear at 17:23:50Z, `Announced. Answering queries.` at 17:23:52Z, and
-print jobs accepted on IPv4 and IPv6 link-local. The first lines of that start,
-with its version line, were not in the lines read.
+print jobs accepted on IPv4 and IPv6 link-local. Its version line, at
+17:23:48Z, was `0.7.0+fb7dcb7549880b861ec4a65702b1efe87e643a02`, the build
+from `main` packaged there.
 
 From 17:25:46Z an iPhone connected. Three connections completed, of 810 or
 1,408 bytes sent and 1,056 or 2,644 received, the size of status queries. Four
 more were accepted at 17:25:47Z, the printer located from the cache, and each
 was relaying at 17:25:48Z with `encryption to printer: TLS 1.2, certificate
-matched the pinned fingerprint`. Their completions were not in the lines read.
-Whether a page printed was not recorded when this was written.
+matched the pinned fingerprint`. None of the four is logged as completed: the
+package was removed about a minute later, while they were open, and the log
+of the packaged service ends there.
+
+**So the page that printed went through the release, not the package.** By
+Edwin West's account a page printed. The log puts it after the package was
+removed: the release's service, put back (below), announced at 17:26:42Z,
+accepted a connection from the iPhone the same second, and completed it at
+17:33:26Z, after 403.62 seconds, with 68,200 bytes sent and 54,780 received,
+the only connection of the size of a page in the lines read. No page is shown
+to have printed through the packaged service; what it is shown to have done is
+answer, announce, and open TLS connections to the printer for the iPhone with
+the certificate matched.
 
 ## Removal, and putting the release back
 
@@ -98,8 +111,9 @@ pages on `desktop6:Service` do not say that it does.
 On FIOS-STB-01 the release's service was then created again with the `sc.exe`
 line of `docs/operating.md`, the firewall rules pointed back at
 `C:\Program Files\SecretPrinter\SecretPrinter.Service.exe`, the service started
-(`START_PENDING`, at 17:26:38Z it logged its configuration), and developer mode
-turned off. Its version line was not in the lines read.
+(`START_PENDING`), and developer mode turned off. Its version line, at
+17:26:38Z, was `0.7.0+67789f712f03766e94e630212b92290d497b41c9`, release
+0.7.0; it announced at 17:26:42Z and `Get-Service` gave `Running`.
 
 ## What this shows, and what it does not
 
@@ -107,10 +121,14 @@ It shows that the manifest is accepted by Windows 10 22H2 (build 19045) as
 written, that `packagedServices` alone is enough for a `localService` service,
 that the service gets its arguments, account and start type from the manifest,
 that the packaged service can write to `C:\ProgramData\SecretPrinter`, that it
-answers, announces and relays as the zip install does on FIOS-STB-01, and that
+answers, announces and opens relayed connections to the printer as the zip
+install does on FIOS-STB-01, and that
 removing the package removes the service.
 
 It does not show:
+
+- that a **page prints** through the packaged service: the connections it
+  opened were still open when the package was removed;
 
 - that a **signed** `.msix` file installs: none was made, and Windows does not
   install an unsigned one from the file. That is Task 12;

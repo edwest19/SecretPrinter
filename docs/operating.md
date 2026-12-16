@@ -1519,7 +1519,7 @@ on `desktop6:Service` say nothing: registering the folder made the service, of
 type `WIN32_PACKAGED_PROCESS`, with the account, start type and arguments of
 the manifest and a dependency on `staterepository` that Windows added; the
 service wrote its log in `C:\ProgramData\SecretPrinter` itself; on
-FIOS-STB-01 it announced the printer and relayed an iPhone's connections; and
+FIOS-STB-01 it announced the printer and opened an iPhone's connections to the printer over TLS (no page is shown to have printed through it; the page printed that day went through release 0.7.0, put back afterwards); and
 removing the package removed the service. Not yet tried: a signed `.msix`
 installed from the file, a start at boot, and an update.
 
