@@ -95,6 +95,16 @@ by `SECURITY.md`; `0.8.0`, if it follows, will be compiled from the same code.
   through the packaged service; that it starts at boot; and an update from one
   package to the next.
 - **Reporting.** As for every version, see `SECURITY.md`.
+- **What happened** (added after the release was published, so not in its
+  published notes). Release run 49865477516 published 0.8.0-rc.1 on
+  2026-12-16, and its MSIX steps passed on their first run. On FIOS-STB-01,
+  with developer mode off, the `.msix` matched its SHA-256, read `Valid` as
+  Edwin West, and installed in place of 0.7.0's service. Windows made the
+  service and the two firewall rules. The service started at boot after a
+  restart, and by Edwin West's account a page printed through it. Removing
+  the package removed the service and both rules. See
+  `docs/findings/2026-12-16-the-first-msix-pre-release-was-installed-on-fios-stb-01.md`.
+  Still not shown: an update in place from one package version to the next.
 
 ## [0.7.0] - 2026-12-15
 

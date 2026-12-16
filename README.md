@@ -1402,6 +1402,14 @@ and release 0.7.0 was published, marked Latest, its section "Built with"
 naming .NET SDK 10.0.405 and the runtime Microsoft.NETCore.App 10.0.16
 ([finding](docs/findings/2026-12-15-the-seventh-release-was-published-and-installed-on-fios-stb-01.md)).
 (Sentences added 2026-12-15 by Claude, Claude Opus 5.5.)
+It ran an eleventh time on 2026-12-16, for the tag `v0.8.0-rc.1`: all three
+jobs passed, the signing job after Edwin West's approval. It was the first run
+to pack, sign and check an MSIX package. It published the pre-release
+0.8.0-rc.1 with the zip and the `.msix`, each with its `.sha256`. Its section
+"Built with" named .NET SDK 10.0.405 and the runtime Microsoft.NETCore.App
+10.0.16
+([finding](docs/findings/2026-12-16-the-first-msix-pre-release-was-installed-on-fios-stb-01.md)).
+(Sentences added 2026-12-16 by Claude, Claude Opus 5.5.)
 (Rewritten 2026-10-08 by Claude, Claude Opus 5.5, in the commit that sets the
 version to 0.1.0. It said the workflow had run twice, and "No release has been
 published, and the job that publishes one has never run.", followed by a note
