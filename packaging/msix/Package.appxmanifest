@@ -24,6 +24,8 @@
       sc.exe line of docs/operating.md gives it. Its configuration and log stay
       in C:\ProgramData\SecretPrinter, which uninstalling the package does not
       remove, as Edwin West chose on 2026-12-15.
+    - Two inbound firewall rules for that program, on private networks:
+      UDP 5353 and TCP 631 (REQ-DIST-015, added 2026-12-16).
 
   The application entry is there because a package needs one to carry the
   extension; AppListEntry="none" keeps it out of the Start menu. The version
@@ -34,8 +36,9 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
-  IgnorableNamespaces="uap rescap desktop6">
+  IgnorableNamespaces="uap rescap desktop2 desktop6">
 
   <Identity
     Name="7eada717-64ac-4abb-9b48-8fcd37920834"
@@ -78,5 +81,24 @@
     <rescap:Capability Name="runFullTrust" />
     <rescap:Capability Name="packagedServices" />
   </Capabilities>
+
+  <!-- The two inbound firewall rules of docs/operating.md, "What you must do
+       that the service will not", for SecretPrinter.Service.exe in the
+       package, on private networks only: mDNS on UDP 5353 and IPP on TCP 631.
+       Declared here because the installed program's path changes with every
+       version, so rules that name a path by hand would stop matching at each
+       update (Edwin West's choice, 2026-12-16). Microsoft's page on
+       desktop2:Extension lists windows.firewallRules as a package extension.
+       Port 631 is the port the configuration normally gives; a configuration
+       that listens elsewhere needs its own rule. Added by Claude (Anthropic
+       model, Claude Opus 5.5), 2026-12-16, for README REQ-DIST-015. -->
+  <Extensions>
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="SecretPrinter.Service.exe">
+        <desktop2:Rule Direction="in" IPProtocol="UDP" Profile="private" LocalPortMin="5353" LocalPortMax="5353" />
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="private" LocalPortMin="631" LocalPortMax="631" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
 
 </Package>

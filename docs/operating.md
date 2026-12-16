@@ -1426,6 +1426,74 @@ Two honest limitations of this procedure:
 
 Verified on FIOS-STB-01, 2026-09-19.
 
+### From the MSIX of a release
+
+*Added 2026-12-16 by Claude (Anthropic model, Claude Opus 5.5) at the
+direction of Edwin West, for README REQ-DIST-015 and REQ-DIST-016. No release
+has carried an `.msix` yet, so nothing in this section has been run on one;
+the first is to be `0.8.0-rc.1`, and a finding will record what it showed.*
+
+From the version after 0.7.0 a release carries, beside the zip,
+`SecretPrinter-<version>-win-x64.msix` and its `.sha256` file. The package
+holds the same signed programs as the zip, is itself signed as
+`CN=Edwin West, O=Edwin West, L=Huntington, S=ny, C=US`, and installs without
+developer mode. It registers the service (`LocalService`, started
+automatically, with the arguments of the `sc.exe` line above) and the two
+inbound firewall rules, UDP 5353 and TCP 631 on private networks, for the
+program wherever Windows puts it. Its configuration and log stay in
+`C:\ProgramData\SecretPrinter`, which you prepare as "As a Windows service"
+says, and which removing the package leaves. A configuration that accepts jobs
+on a port other than 631 needs its own rule for that port.
+
+**1. Check the download.** In the folder you downloaded both files to, the
+first line must print `True`, and the signature must read `Valid` and name
+Edwin West:
+
+```powershell
+$v = '0.8.0-rc.1'; (Get-FileHash ".\SecretPrinter-$v-win-x64.msix" -Algorithm SHA256).Hash -eq ((Get-Content ".\SecretPrinter-$v-win-x64.msix.sha256") -split '  ')[0]; Get-AuthenticodeSignature ".\SecretPrinter-$v-win-x64.msix" | Format-List Status, SignerCertificate
+```
+
+**2. Remove a service installed from the zip, if there is one.** Keep
+`C:\ProgramData\SecretPrinter`. Run as Administrator:
+
+```powershell
+sc.exe stop SecretPrinter; sc.exe delete SecretPrinter; Remove-NetFirewallRule -DisplayName "SecretPrinter mDNS", "SecretPrinter IPP"
+```
+
+The package brings its own firewall rules, so the two made by hand are
+removed with the service.
+
+**3. Install.** Run as Administrator:
+
+```powershell
+Add-AppxPackage -Path ".\SecretPrinter-0.8.0-rc.1-win-x64.msix"
+```
+
+**4. Check.** Run as Administrator:
+
+```powershell
+Get-AppxPackage -Name 7eada717-64ac-4abb-9b48-8fcd37920834 | Select-Object Name, Version, InstallLocation, SignatureKind; sc.exe qc SecretPrinter; Get-Service SecretPrinter | Format-Table Name, Status -AutoSize; Get-NetFirewallPortFilter | Where-Object LocalPort -in 5353, 631 | Get-NetFirewallRule | Format-Table DisplayName, Enabled, Profile, Direction, Action -AutoSize; Select-String -Path C:\ProgramData\SecretPrinter\secretprinter.log -Pattern 'SecretPrinter.Service version|Announced' | Select-Object -Last 2 | ForEach-Object { $_.Line }
+```
+
+`SignatureKind` should not be `None`, the service `Running` as
+`NT AUTHORITY\LocalService`, the two rules listed and enabled, and the last
+version line should carry the release's version. Then print a page.
+
+**Updating.** Install the newer `.msix` the same way, after step 1. Windows
+does not install a package over one of the same version: to go from
+`0.8.0-rc.1` to `0.8.0`, whose package versions are both `0.8.0.0`, remove the
+first.
+
+**Removing.** Run as Administrator:
+
+```powershell
+Get-AppxPackage -Name 7eada717-64ac-4abb-9b48-8fcd37920834 | Remove-AppxPackage; sc.exe query SecretPrinter
+```
+
+`sc.exe` should report error 1060. `C:\ProgramData\SecretPrinter` is left; to
+go back to the zip, follow "As a Windows service" and remake the two firewall
+rules.
+
 ### As an MSIX package (a trial, not a release)
 
 *Added 2026-12-16 by Claude (Anthropic model, Claude Opus 5.5) at the

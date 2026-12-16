@@ -49,6 +49,14 @@
 #   SecretPrinter's own .exe and .dll files. The .NET runtime files in the
 #   folder already carry Microsoft's signature and are left exactly as
 #   Microsoft shipped them; the sign job checks that they do.
+#   Then the MSIX package (REQ-DIST-016): the sign job packs the signed folder
+#   with scripts/New-Msix.ps1, checks it with scripts/Test-Msix.ps1, signs the
+#   package with the same action, account and profile, and fails unless
+#   signtool verify /pa finds it validly signed, issued to Edwin West and
+#   timestamped. The release then carries the zip and the .msix, each with a
+#   .sha256 file. (Added 2026-12-16 by Claude (Anthropic model, Claude Opus
+#   5.5) at the direction of Edwin West, for Task 12. Not yet run on GitHub
+#   when this was written: the next tag is its first run.)
 #
 # Actions used, each pinned to an exact commit so that a later change to an
 # action cannot alter a release unnoticed. None of them ends up in a release.
@@ -353,6 +361,24 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # The four files the sign job needs to pack the signed folder into an
+      # MSIX, since it never checks the repository out: the version, the
+      # manifest, and the scripts that pack and check the package. Paths are
+      # kept relative to the repository, so the scripts find each other.
+      # Added 2026-12-16 by Claude (Anthropic model, Claude Opus 5.5) at the
+      # direction of Edwin West, for REQ-DIST-016 (Task 12).
+      - name: Hand the MSIX inputs to the sign job
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: msix-inputs
+          path: |
+            Directory.Build.props
+            packaging/msix/Package.appxmanifest
+            scripts/New-Msix.ps1
+            scripts/Test-Msix.ps1
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Keep the test results, the coverage matrix and the release notes
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -573,6 +599,85 @@ jobs:
           }
           $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY
 
+      # The MSIX package (REQ-DIST-016), made from the same signed folder the
+      # zip was made from, so the programs inside it carry the signatures
+      # checked above. Added 2026-12-16 by Claude (Anthropic model, Claude
+      # Opus 5.5) at the direction of Edwin West (Task 12). The package itself
+      # is then signed by the same action, account and profile, and Windows
+      # accepts that only because the manifest's Publisher is the signing
+      # certificate's subject, which Test-Msix.ps1 checks.
+      - name: Receive the MSIX inputs
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: msix-inputs
+          path: ${{ runner.temp }}/msix-inputs
+
+      - name: Make the MSIX from the signed folder
+        id: msix
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inputs = Join-Path $env:RUNNER_TEMP 'msix-inputs'
+          $out = Join-Path $env:RUNNER_TEMP 'msix'
+          & (Join-Path $inputs 'scripts/New-Msix.ps1') -OutputDirectory $out -ReleaseFolder (Join-Path $env:RUNNER_TEMP 'SecretPrinter')
+          $msix = Join-Path $out "SecretPrinter-$($env:VERSION)-win-x64.msix"
+          if (-not (Test-Path -LiteralPath $msix)) { throw "New-Msix.ps1 did not make $msix." }
+          & (Join-Path $inputs 'scripts/Test-Msix.ps1') -Path $msix
+          "path=$msix" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Sign the MSIX
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: edwest19
+          certificate-profile-name: CodeSigning-Apps
+          files: ${{ steps.msix.outputs.path }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Check the MSIX signature and record its SHA-256
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          MSIX: ${{ steps.msix.outputs.path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # Signing must not have changed what the package declares.
+          & (Join-Path $env:RUNNER_TEMP 'msix-inputs/scripts/Test-Msix.ps1') -Path $env:MSIX
+
+          $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+                      Sort-Object { [version] $_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe was not found under the Windows SDK." }
+
+          $report = & $signtool.FullName verify /pa /v $env:MSIX 2>&1 | Out-String
+          $verifyExit = $LASTEXITCODE
+          Write-Host $report
+          if ($verifyExit -ne 0) {
+              throw "signtool verify /pa failed with exit code ${verifyExit}: the MSIX is not validly signed."
+          }
+          if ($report -notmatch 'Issued to: Edwin West') {
+              throw "The MSIX's signing certificate is not issued to Edwin West."
+          }
+          if ($report -notmatch 'The signature is timestamped') {
+              throw "The MSIX's signature carries no timestamp."
+          }
+
+          $out = Join-Path $env:RUNNER_TEMP 'release'
+          $name = Split-Path -Leaf $env:MSIX
+          Copy-Item -LiteralPath $env:MSIX -Destination $out
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $out $name)).Hash
+          "$hash  $name" | Set-Content -LiteralPath (Join-Path $out "$name.sha256") -Encoding ascii
+          @(
+              "| MSIX | ``$name`` |",
+              "| SHA-256 of the MSIX | ``$hash`` |",
+              "| MSIX signature | valid by signtool verify /pa, issued to Edwin West, timestamped |",
+              ""
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
       - name: Hand the signed zip to the release job
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -621,10 +726,18 @@ jobs:
               throw "The zip's SHA-256 is $hash and the sign job recorded $($recorded[0])."
           }
 
+          # The same for the MSIX (REQ-DIST-016, added 2026-12-16).
+          $msix = Join-Path 'release' "SecretPrinter-$($env:VERSION)-win-x64.msix"
+          $recordedMsix = (Get-Content -LiteralPath "$msix.sha256" -TotalCount 1) -split '  ', 2
+          $msixHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $msix).Hash
+          if ($msixHash -ne $recordedMsix[0]) {
+              throw "The MSIX's SHA-256 is $msixHash and the sign job recorded $($recordedMsix[0])."
+          }
+
           # A version with a hyphen, such as 0.1.0-rc.1, is a pre-release.
           $arguments = @(
               'release', 'create', $env:GITHUB_REF_NAME,
-              $zip, "$zip.sha256",
+              $zip, "$zip.sha256", $msix, "$msix.sha256",
               '--title', "SecretPrinter $($env:VERSION)",
               '--notes-file', 'release/release-notes.md',
               '--verify-tag'

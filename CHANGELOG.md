@@ -71,6 +71,15 @@ release", and the sentence saying when it was published was added.)
   program, and that packing needs the Windows SDK and registering does not.
 - **Not shown yet.** A signed `.msix` installed from the file, a start at boot
   from the package, and an update.
+- **The MSIX in releases** (REQ-DIST-015, REQ-DIST-016). The manifest now
+  declares the two inbound firewall rules, UDP 5353 and TCP 631 on private
+  networks, for the service program wherever Windows installs it. The release
+  workflow packs the signed folder into an `.msix`, signs the package with
+  Artifact Signing, checks the signature, and publishes it with its `.sha256`
+  beside the zip. `scripts/New-Msix.ps1` gains `-ReleaseFolder`, to pack a
+  folder that already exists. `docs/operating.md` gains "From the MSIX of a
+  release". Not yet run on GitHub.
+- **Tests.** `ManifestRulesTests` gains a fourth test, for REQ-DIST-015.
 
 ## [0.7.0] - 2026-12-15
 

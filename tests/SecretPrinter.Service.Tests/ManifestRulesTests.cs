@@ -30,6 +30,7 @@ internal static class ManifestRulesTests
 {
     private static readonly XNamespace Foundation = "http://schemas.microsoft.com/appx/manifest/foundation/windows10";
     private static readonly XNamespace Rescap = "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities";
+    private static readonly XNamespace Desktop2 = "http://schemas.microsoft.com/appx/manifest/desktop/windows10/2";
     private static readonly XNamespace Desktop6 = "http://schemas.microsoft.com/appx/manifest/desktop/windows10/6";
 
     private const string ExpectedArguments =
@@ -98,6 +99,44 @@ internal static class ManifestRulesTests
 
         Assert.Equal(expected, (string?)identity.Attribute("Version"),
             $"the package version must be Directory.Build.props's '{version}' with '.0' added");
+    }
+
+    // Added 2026-12-16 by Claude (Anthropic model, Claude Opus 5.5) at the
+    // direction of Edwin West, for REQ-DIST-015.
+    [TestCase("The package declares exactly two inbound firewall rules for the service, UDP 5353 and TCP 631, on private networks")]
+    [Requirement("REQ-DIST-015")]
+    public static void Two_private_inbound_rules_for_the_service()
+    {
+        XElement root = Manifest().Root!;
+        XElement[] packageExtensions = root.Elements(Foundation + "Extensions").Elements().ToArray();
+
+        Assert.Equal(1, packageExtensions.Length, "exactly one package-level extension");
+        XElement extension = packageExtensions[0];
+        Assert.Equal(Desktop2 + "Extension", extension.Name, "a desktop2:Extension");
+        Assert.Equal("windows.firewallRules", (string?)extension.Attribute("Category"), "the firewall rules category");
+
+        XElement[] sets = extension.Elements(Desktop2 + "FirewallRules").ToArray();
+        Assert.Equal(1, sets.Length, "one FirewallRules element");
+        Assert.Equal("SecretPrinter.Service.exe", (string?)sets[0].Attribute("Executable"),
+            "the rules must be for the service program and nothing else");
+
+        string[] rules = sets[0].Elements()
+            .Select(r => string.Join(" ",
+                r.Name.LocalName,
+                (string?)r.Attribute("Direction"),
+                (string?)r.Attribute("IPProtocol"),
+                (string?)r.Attribute("Profile"),
+                (string?)r.Attribute("LocalPortMin"),
+                (string?)r.Attribute("LocalPortMax"),
+                (string?)r.Attribute("RemotePortMin") ?? "-",
+                (string?)r.Attribute("RemotePortMax") ?? "-"))
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(
+            "Rule in TCP private 631 631 - -|Rule in UDP private 5353 5353 - -",
+            string.Join("|", rules),
+            "inbound TCP 631 and UDP 5353 on private networks, and no other rule");
     }
 
     private static XDocument Manifest() =>
