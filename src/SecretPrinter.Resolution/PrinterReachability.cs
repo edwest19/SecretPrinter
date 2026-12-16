@@ -34,6 +34,12 @@
 // docs/findings/2026-10-22-the-service-hears-the-printer-announce-itself.md.
 // Reviewed by a human before merge.
 //
+// A question unanswered after the record's lifetime is over made the first of
+// the continuous querying, so the next follows a second later rather than at
+// once, by Claude (Anthropic model, Claude Opus 5.5) at the direction of Edwin
+// West, 2026-12-15, for REQ-RES-008, with the watch asking a record that ran
+// out unasked before any verdict. Reviewed by a human before merge.
+//
 // Purpose:
 //   Holds the service's belief about whether the printer can be reached, and
 //   says when the next query is due.
@@ -286,7 +292,14 @@ public sealed class PrinterReachability
 
         if (now >= RecordExpiresAt)
         {
-            return FallUnreachable(now);
+            // AI-generated (Claude): the question that just went unanswered
+            // was asked of a record whose lifetime is over, so it is the first
+            // of the continuous querying, and the next follows at least a
+            // second later (RFC 6762 s5.2; REQ-RES-008, 2026-12-15).
+            ReachabilityTransition lost = FallUnreachable(now);
+            _retryInterval = FirstRetryInterval;
+            _nextQueryDue = now + FirstRetryInterval;
+            return lost;
         }
 
         if (_unanswered >= ReconfirmAttempts)
