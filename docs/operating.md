@@ -1429,9 +1429,11 @@ Verified on FIOS-STB-01, 2026-09-19.
 ### As an MSIX package (a trial, not a release)
 
 *Added 2026-12-16 by Claude (Anthropic model, Claude Opus 5.5) at the
-direction of Edwin West, for README REQ-DIST-012 to REQ-DIST-014. Nothing in
-this section has been run on a machine yet; each step says what to read, and a
-finding will record what it showed.*
+direction of Edwin West, for README REQ-DIST-012 to REQ-DIST-014. Run on
+2026-12-16 on the development machine and on FIOS-STB-01
+([the finding](findings/2026-12-16-the-service-ran-from-an-msix-package-on-two-machines.md));
+the firewall step and the note on the Windows SDK were added after that run,
+which found them missing.*
 
 This installs the same programs as a release, inside an MSIX package that
 registers the service itself. The package is **unsigned** and is not a
@@ -1465,11 +1467,28 @@ cd C:\Users\edwes\source\repos\SecretPrinter; .\scripts\New-Msix.ps1 -OutputDire
 
 The last line should read `PASS`.
 
-**3. Register the unpacked folder.** Run as Administrator:
+**Packing needs the Windows SDK; registering does not.** `New-Msix.ps1` packs
+the `.msix` with the SDK's `makeappx.exe`. On a machine without it, such as
+FIOS-STB-01, the script stops with "makeappx.exe was not found", after it has
+already put `AppxManifest.xml` and the logos in the `layout` folder. That folder
+is all step 3 needs; check it is complete:
 
 ```powershell
-Add-AppxPackage -Register C:\Users\edwes\msix-trial\layout\AppxManifest.xml
+Test-Path C:\Users\edwes\msix-trial\layout\AppxManifest.xml; Get-ChildItem C:\Users\edwes\msix-trial\layout\Assets | Select-Object Name
 ```
+
+It should print `True` and three `.png` names.
+
+**3. Point the firewall rules at the package's program, and register the
+unpacked folder.** The two rules of "What you must do that the service will
+not" name the program, and the packaged service runs
+`SecretPrinter.Service.exe` from the registered folder. Run as Administrator:
+
+```powershell
+Set-NetFirewallRule -DisplayName "SecretPrinter mDNS" -Program "C:\Users\edwes\msix-trial\layout\SecretPrinter.Service.exe"; Set-NetFirewallRule -DisplayName "SecretPrinter IPP" -Program "C:\Users\edwes\msix-trial\layout\SecretPrinter.Service.exe"; Add-AppxPackage -Register C:\Users\edwes\msix-trial\layout\AppxManifest.xml
+```
+
+Windows starts the service as soon as the package is registered.
 
 **4. Read what Windows made of it.** Run as Administrator:
 
@@ -1489,15 +1508,20 @@ Administrator:
 Get-AppxPackage -Name 7eada717-64ac-4abb-9b48-8fcd37920834 | Remove-AppxPackage; sc.exe query SecretPrinter
 ```
 
-`sc.exe` should report that the service does not exist (error 1060). Then turn
-developer mode off again, and put back the service you removed before step 1,
-if there was one.
+`sc.exe` should report that the service does not exist (error 1060). Then put
+back the service you removed before step 1, if there was one, with the `sc.exe`
+line of "As a Windows service"; point the firewall rules back at
+`C:\Program Files\SecretPrinter\SecretPrinter.Service.exe`, as that section's
+repoint commands do; start it; and turn developer mode off again.
 
-What the trial is to find out, since Microsoft's pages on `desktop6:Service`
-do not say: whether a package registered this way gets its service at all;
-whether the service, running from the package, may write its log in
-`C:\ProgramData\SecretPrinter`; and whether removing the package stops and
-removes the service.
+What the run of 2026-12-16 found, on Windows 10 22H2, where Microsoft's pages
+on `desktop6:Service` say nothing: registering the folder made the service, of
+type `WIN32_PACKAGED_PROCESS`, with the account, start type and arguments of
+the manifest and a dependency on `staterepository` that Windows added; the
+service wrote its log in `C:\ProgramData\SecretPrinter` itself; on
+FIOS-STB-01 it announced the printer and opened an iPhone's connections to the printer over TLS (no page is shown to have printed through it; the page printed that day went through release 0.7.0, put back afterwards); and
+removing the package removed the service. Not yet tried: a signed `.msix`
+installed from the file, a start at boot, and an update.
 
 ---
 
