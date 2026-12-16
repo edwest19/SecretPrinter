@@ -376,6 +376,17 @@ brought up to date, by Claude (Anthropic model, Claude Opus 5.5) at the
 direction of Edwin West, 2026-12-15, in the commit that sets the version to
 0.7.0. Reviewed by a human before merge.*
 
+*Later on 2026-12-15, once release 0.7.0 had been published and installed on
+FIOS-STB-01, by Claude (Anthropic model, Claude Opus 5.5) at the direction of
+Edwin West: under "Where the program comes from", "`0.7.0` is the seventh
+version meant as one" became "`0.7.0`, published on 2026-12-15, is the
+seventh", and a sentence on its install added; under "Checking a release
+before you install it", a sentence on both checks run on 0.7.0; under
+"Updating an installed service", a sentence on this update and the stamp 0.7.0
+logged
+([finding](findings/2026-12-15-the-seventh-release-was-published-and-installed-on-fios-stb-01.md)).
+Reviewed by a human before merge.*
+
 Everything an operator has to do by hand, and why the software does not do it
 for them.
 
@@ -405,7 +416,7 @@ and `0.1.0`, published on 2026-10-08, is the first. `0.2.0`, published on
 2026-10-11, is the second. `0.3.0`, published on 2026-10-15, is the third.
 `0.4.0`, published on 2026-10-20, is the fourth. `0.5.0`, published on
 2026-10-25, is the fifth. `0.6.0`, published on 2026-10-30, is the sixth.
-`0.7.0` is the seventh version meant as one. A
+`0.7.0`, published on 2026-12-15, is the seventh. A
 pre-release for testing,
 `0.1.0-rc.3`, was published there on 2026-10-07. It has the same form as a
 release and is checked and installed by the same steps; it is not a release.
@@ -456,6 +467,10 @@ compared with its zip file by file, and installed by the same steps in place
 of an unsigned build of `0b51fcc` made on the development machine; an iPhone
 read the printer's supply levels through it
 ([the finding](findings/2026-10-30-the-sixth-release-was-published-and-installed-on-fios-stb-01.md)).
+On 2026-12-15 release 0.7.0 was downloaded there the same way, checked, and
+installed by the same steps in place of an unsigned build of `048b330` made
+there; an iPhone printed a page through it, by Edwin West's account
+([the finding](findings/2026-12-15-the-seventh-release-was-published-and-installed-on-fios-stb-01.md)).
 
 **From source, today.** Clone the repository and install the .NET 10 SDK.
 
@@ -596,6 +611,11 @@ the same results: the two values the same, and four lines, every one `Valid`
 and timestamped, 12 files under the name above and 190 signed by Microsoft.
 Check 2 was run again on the installed folder, with the same four lines
 ([the finding](findings/2026-10-30-the-sixth-release-was-published-and-installed-on-fios-stb-01.md)).
+On 2026-12-15 both were run, as printed, on release 0.7.0 on FIOS-STB-01: the
+two values the same, and four lines, every one `Valid`, 12 files under the
+name above and 190 signed by Microsoft. Timestamps were not printed, and check
+2 was not run again on the installed folder
+([the finding](findings/2026-12-15-the-seventh-release-was-published-and-installed-on-fios-stb-01.md)).
 
 ---
 
@@ -1177,6 +1197,8 @@ not yet been made.") On 2026-10-25 they replaced an unsigned build made there
 with release 0.5.0 ([the finding](findings/2026-10-25-the-fifth-release-was-published-and-installed-on-fios-stb-01.md)).
 On 2026-10-30 they replaced an unsigned build made on the development machine
 with release 0.6.0 ([the finding](findings/2026-10-30-the-sixth-release-was-published-and-installed-on-fios-stb-01.md)).
+On 2026-12-15 they replaced an unsigned build made there with release 0.7.0
+([the finding](findings/2026-12-15-the-seventh-release-was-published-and-installed-on-fios-stb-01.md)).
 
 #### From a release
 
@@ -1253,7 +1275,10 @@ commit its tag names. On 2026-10-09 release 0.1.0 printed
 `0.5.0+1f1f1ee984f8881528518a140d5e400d75f21ab2`, and `1f1f1ee` is the commit
 `v0.5.0` names. On 2026-10-30 release 0.6.0 printed
 `0.6.0+49e8602a5b192ec856c0d6232c4519f0240c41e1`, and `49e8602` is the commit
-`v0.6.0` names. (Note, 2026-10-18, by Claude, Claude Opus 5.5: since that day
+`v0.6.0` names. On 2026-12-15 release 0.7.0 logged
+`0.7.0+67789f712f03766e94e630212b92290d497b41c9` as the first line of its log,
+and `67789f7` is the commit `v0.7.0` names; the command above was not run.
+(Note, 2026-10-18, by Claude, Claude Opus 5.5: since that day
 the service also writes this stamp as the first line of its log at every start
 (`REQ-OBS-011`), so the log read in step 5 shows it too. Releases 0.1.0, 0.2.0
 and 0.3.0 do not.) (Note, 2026-10-20, by Claude, Claude Opus 5.5: release

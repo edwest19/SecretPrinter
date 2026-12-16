@@ -34,8 +34,10 @@ same day, once 0.5.0 had been published.) `0.6.0`, published on 2026-10-30,
 is the sixth. (Sentence added 2026-10-30 by Claude, Claude Opus 5.5, in the
 commit that sets the version to 0.6.0, as "`0.6.0` is the sixth version meant
 as a release."; made exact the same day, once 0.6.0 had been published.)
-`0.7.0` is the seventh version meant as a release. (Sentence added 2026-12-15
-by Claude, Claude Opus 5.5, in the commit that sets the version to 0.7.0.) Every
+`0.7.0`, published on 2026-12-15, is the seventh. (Sentence added 2026-12-15
+by Claude, Claude Opus 5.5, in the commit that sets the version to 0.7.0, as
+"`0.7.0` is the seventh version meant as a release."; made exact the same day,
+once 0.7.0 had been published.) Every
 version
 below `0.1.0` is a pre-release or a trial, not a release: `0.1.0-rc.3` was published on
 2026-10-07 for testing, and nothing was published for `0.1.0-rc.1` or
@@ -160,6 +162,26 @@ how it is installed or configured changes.
 - **Reporting a problem.** Security problems go to the repository's private
   vulnerability reporting, as `SECURITY.md` says, and not to a public issue. No
   response-time commitment is offered.
+- **What happened.** The workflow ran for this tag on 2026-12-15 (02:40Z on
+  2026-12-16) and all three of its jobs passed. It named .NET SDK 10.0.405 and
+  the runtime Microsoft.NETCore.App 10.0.16, in the section "Built with" of the
+  release notes. The signing job waited for Edwin West's approval. The release
+  is on the repository's Releases page as `SecretPrinter-0.7.0-win-x64.zip`,
+  with SHA-256
+  `DBE912D158AF213A29FA5B4067C4F60C09EC11FA1F7644D350589AF203F4E71B`, and its
+  `.sha256` file, marked Latest and not as a pre-release. A copy downloaded
+  with `curl.exe` on FIOS-STB-01 passed both checks there: the same SHA-256,
+  and 12 SecretPrinter files signed as
+  `CN=Edwin West, O=Edwin West, L=Huntington, S=ny, C=US` and 190 by
+  Microsoft, all `Valid`. **It carries .NET 10.0.16.** It was installed there
+  the same evening in place of the build of `048b330` named above, with the
+  printer behind the access point. The first line the new service logged was
+  `SecretPrinter.Service version 0.7.0+67789f712f03766e94e630212b92290d497b41c9`;
+  it announced the printer four seconds later, relayed seven connections from
+  an iPhone, all completed, and by Edwin West's account a page printed. See
+  [the finding](docs/findings/2026-12-15-the-seventh-release-was-published-and-installed-on-fios-stb-01.md).
+  (Added 2026-12-15 by Claude, Claude Opus 5.5, after the run. It is not in the
+  release notes GitHub shows, which were taken from this file at the tag.)
 
 ## [0.6.0] - 2026-10-30
 

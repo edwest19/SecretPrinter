@@ -1315,9 +1315,11 @@ the fifth version meant as a release."; made exact the same day, once it had
 been published.) `0.6.0`, published on 2026-10-30, is the sixth. (Sentence
 added 2026-10-30 by Claude, Claude Opus 5.5, in the commit that sets the
 version to 0.6.0, as "`0.6.0` is the sixth version meant as a release."; made
-exact the same day, once it had been published.) `0.7.0` is the seventh
-version meant as a release. (Sentence added 2026-12-15 by Claude, Claude Opus
-5.5, in the commit that sets the version to 0.7.0.)
+exact the same day, once it had been published.) `0.7.0`, published on
+2026-12-15, is the seventh. (Sentence added 2026-12-15 by Claude, Claude Opus
+5.5, in the commit that sets the version to 0.7.0, as "`0.7.0` is the seventh
+version meant as a release."; made exact the same day, once it had been
+published.)
 (Note, 2026-10-07, by Claude, Claude Opus 5.5: `0.1.0-rc.3` is a pre-release for testing, not a release; see
 `CHANGELOG.md`. It was published that day.) (Corrected 2026-10-08 by Claude,
 Claude Opus 5.5, in the commit that sets the version to 0.1.0: the sentence
@@ -1386,6 +1388,12 @@ published, marked Latest, its section "Built with" naming .NET SDK 10.0.403
 and the runtime Microsoft.NETCore.App 10.0.14
 ([finding](docs/findings/2026-10-30-the-sixth-release-was-published-and-installed-on-fios-stb-01.md)).
 (Sentences added 2026-10-30 by Claude, Claude Opus 5.5.)
+It ran a tenth time on 2026-12-15 (02:40Z on 2026-12-16), for the tag
+`v0.7.0`: all three jobs passed, the signing job after Edwin West's approval,
+and release 0.7.0 was published, marked Latest, its section "Built with"
+naming .NET SDK 10.0.405 and the runtime Microsoft.NETCore.App 10.0.16
+([finding](docs/findings/2026-12-15-the-seventh-release-was-published-and-installed-on-fios-stb-01.md)).
+(Sentences added 2026-12-15 by Claude, Claude Opus 5.5.)
 (Rewritten 2026-10-08 by Claude, Claude Opus 5.5, in the commit that sets the
 version to 0.1.0. It said the workflow had run twice, and "No release has been
 published, and the job that publishes one has never run.", followed by a note
@@ -1452,7 +1460,17 @@ REQ-ADV-030 on a network; an iPhone printed through it
 steps with the signature check; an iPhone read the printer's supply levels
 through it
 ([finding](docs/findings/2026-10-30-the-sixth-release-was-published-and-installed-on-fios-stb-01.md)).
-(Sentence added 2026-10-30 by Claude, Claude Opus 5.5.)
+(Sentence added 2026-10-30 by Claude, Claude Opus 5.5.) On 2026-12-15, before
+release 0.7.0, builds made on FIOS-STB-01 by `publish-release.ps1` and not
+signed ran there in turn, among them builds of `795175f` and `048b330`, to run
+REQ-RES-014, REQ-LIF-010, REQ-LIF-011 and REQ-RES-008 on a network with the
+printer behind an access point; an iPhone printed through each
+([finding](docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md)).
+On 2026-12-15 release 0.7.0, downloaded there and checked, replaced the build
+of `048b330` by the same update steps with the signature check; an iPhone
+printed a page through it, by Edwin West's account
+([finding](docs/findings/2026-12-15-the-seventh-release-was-published-and-installed-on-fios-stb-01.md)).
+(Sentences added 2026-12-15 by Claude, Claude Opus 5.5.)
 
 `SecretPrinter.Listen6` and `SecretPrinter.Loop6` are measurement tools written
 to answer one question each while IPv6 was being added; each one's header
