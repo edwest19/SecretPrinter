@@ -37,16 +37,66 @@ as a release."; made exact the same day, once 0.6.0 had been published.)
 `0.7.0`, published on 2026-12-15, is the seventh. (Sentence added 2026-12-15
 by Claude, Claude Opus 5.5, in the commit that sets the version to 0.7.0, as
 "`0.7.0` is the seventh version meant as a release."; made exact the same day,
-once 0.7.0 had been published.) Every
+once 0.7.0 had been published.) `0.8.0` is the eighth version meant as a
+release. (Sentence added 2026-12-16 by Claude, Claude Opus 5.5, in the commit
+that sets the version to 0.8.0.) Every
 version
 below `0.1.0` is a pre-release or a trial, not a release: `0.1.0-rc.3` was published on
 2026-10-07 for testing, and nothing was published for `0.1.0-rc.1` or
-`0.1.0-rc.2`. (Rewritten 2026-10-08 by Claude, Claude Opus 5.5, in the commit
+`0.1.0-rc.2`. `0.8.0-rc.1`, published on 2026-12-16, is a pre-release for
+testing too. (Rewritten 2026-10-08 by Claude, Claude Opus 5.5, in the commit
 that sets the version to 0.1.0. It said "No release has been published yet.",
 that `0.1.0-rc.3` was a pre-release for testing and not a release, and that it
 was published on 2026-10-07. Later the same day, once 0.1.0 had been
 published, "is the first version meant as a release" became "is the first
 release", and the sentence saying when it was published was added.)
+
+## [0.8.0] - 2026-12-16
+
+The eighth version of SecretPrinter meant as a release, and the first that
+comes as an MSIX package as well as a zip. The service's code is the same as
+in 0.7.0 and in the pre-release 0.8.0-rc.1; what is new is how it can be
+installed. It is compiled from the code of 0.8.0-rc.1, which was published
+and installed from its `.msix` on FIOS-STB-01 the same day.
+
+- **The MSIX package** (REQ-DIST-012 to REQ-DIST-016). Beside the zip, this
+  release carries `SecretPrinter-0.8.0-win-x64.msix` and its `.sha256` file.
+  The package holds the same signed programs as the zip, is itself signed as
+  `CN=Edwin West, O=Edwin West, L=Huntington, S=ny, C=US`, and installs with
+  `Add-AppxPackage`, without developer mode. It registers:
+  - one service, `SecretPrinter`, started automatically as `LocalService` with
+    the arguments of the `sc.exe` line in `docs/operating.md`, so its
+    configuration and log stay in `C:\ProgramData\SecretPrinter`, and removing
+    the package leaves them;
+  - two inbound firewall rules named `SecretPrinter`, UDP 5353 and TCP 631 on
+    private networks, which follow the program wherever Windows installs it
+    and go when the package is removed.
+- **How to install, check, update and remove it.** `docs/operating.md`, "From
+  the MSIX of a release". Remove a service installed from the zip first, with
+  its two firewall rules made by hand. **From 0.8.0-rc.1:** the two have the
+  same package version, `0.8.0.0`, and Windows does not install a package over
+  one of the same version, so remove rc.1 first.
+- **The zip** is made, signed and checked as in every release before
+  (`docs/operating.md`, "Checking a release before you install it"). A
+  service installed from the zip does not change by itself into the package.
+- **How it is built.** The release workflow packs the signed folder with
+  `scripts/New-Msix.ps1`, checks the package with `scripts/Test-Msix.ps1`,
+  signs it with Artifact Signing, and fails unless `signtool verify /pa` finds
+  it validly signed, issued to Edwin West and timestamped. CI makes and checks
+  an unsigned package on every pull request.
+- **Tests.** `ManifestRulesTests`, 4 tests in `SecretPrinter.Service.Tests`,
+  for 631 in all.
+- **Where it has run.** 0.8.0-rc.1, from the same code, on FIOS-STB-01 on
+  2026-12-16. With developer mode off, its `.msix` matched its SHA-256, read
+  `Valid` as Edwin West, and installed in place of 0.7.0's service. Windows
+  made the service and the two firewall rules. The service started at boot
+  after a restart, and by Edwin West's account a page printed through it.
+  Removing the package removed the service and both rules. See
+  `docs/findings/2026-12-16-the-first-msix-pre-release-was-installed-on-fios-stb-01.md`.
+- **What has not been shown.** An update in place from one package version to
+  the next: the first can be from 0.8.0 to the version after it. The package
+  on Windows 11, or on any machine but FIOS-STB-01.
+- **Reporting.** See `SECURITY.md`.
 
 ## [0.8.0-rc.1] - 2026-12-16
 

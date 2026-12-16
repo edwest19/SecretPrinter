@@ -1327,7 +1327,9 @@ exact the same day, once it had been published.) `0.7.0`, published on
 2026-12-15, is the seventh. (Sentence added 2026-12-15 by Claude, Claude Opus
 5.5, in the commit that sets the version to 0.7.0, as "`0.7.0` is the seventh
 version meant as a release."; made exact the same day, once it had been
-published.)
+published.) `0.8.0` is the eighth version meant as a release, and the first to
+carry the MSIX package beside the zip. (Sentence added 2026-12-16 by Claude,
+Claude Opus 5.5, in the commit that sets the version to 0.8.0.)
 (Note, 2026-10-07, by Claude, Claude Opus 5.5: `0.1.0-rc.3` is a pre-release for testing, not a release; see
 `CHANGELOG.md`. It was published that day.) (Corrected 2026-10-08 by Claude,
 Claude Opus 5.5, in the commit that sets the version to 0.1.0: the sentence
