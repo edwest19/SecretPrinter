@@ -37,9 +37,10 @@ as a release."; made exact the same day, once 0.6.0 had been published.)
 `0.7.0`, published on 2026-12-15, is the seventh. (Sentence added 2026-12-15
 by Claude, Claude Opus 5.5, in the commit that sets the version to 0.7.0, as
 "`0.7.0` is the seventh version meant as a release."; made exact the same day,
-once 0.7.0 had been published.) `0.8.0` is the eighth version meant as a
-release. (Sentence added 2026-12-16 by Claude, Claude Opus 5.5, in the commit
-that sets the version to 0.8.0.) Every
+once 0.7.0 had been published.) `0.8.0`, published on 2026-12-16, is the eighth. (Sentence added 2026-12-16
+by Claude, Claude Opus 5.5, in the commit that sets the version to 0.8.0, as
+"`0.8.0` is the eighth version meant as a release."; made exact the same day,
+once 0.8.0 had been published.) Every
 version
 below `0.1.0` is a pre-release or a trial, not a release: `0.1.0-rc.3` was published on
 2026-10-07 for testing, and nothing was published for `0.1.0-rc.1` or
@@ -97,6 +98,14 @@ and installed from its `.msix` on FIOS-STB-01 the same day.
   the next: the first can be from 0.8.0 to the version after it. The package
   on Windows 11, or on any machine but FIOS-STB-01.
 - **Reporting.** See `SECURITY.md`.
+- **What happened** (added after the release was published, so not in its
+  published notes). Release run 49881320991 published 0.8.0 on 2026-12-16,
+  marked Latest. On FIOS-STB-01, with developer mode off, its `.msix` matched
+  its SHA-256, read `Valid` as Edwin West, and was installed after 0.8.0-rc.1's
+  package was removed. The service logged the version
+  `0.8.0+79adbbe15677160ac765000c3513bbba7ec2f47f`, announced four seconds later,
+  and by Edwin West's account a page printed. See
+  `docs/findings/2026-12-16-the-eighth-release-was-published-and-installed-on-fios-stb-01.md`.
 
 ## [0.8.0-rc.1] - 2026-12-16
 

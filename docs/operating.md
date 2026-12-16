@@ -416,10 +416,14 @@ and `0.1.0`, published on 2026-10-08, is the first. `0.2.0`, published on
 2026-10-11, is the second. `0.3.0`, published on 2026-10-15, is the third.
 `0.4.0`, published on 2026-10-20, is the fourth. `0.5.0`, published on
 2026-10-25, is the fifth. `0.6.0`, published on 2026-10-30, is the sixth.
-`0.7.0`, published on 2026-12-15, is the seventh. `0.8.0` is the eighth
-version meant as a release, the first with an `.msix` beside the zip (see
+`0.7.0`, published on 2026-12-15, is the seventh. `0.8.0`, published on
+2026-12-16, is the eighth, the first with an `.msix` beside the zip (see
 "From the MSIX of a release"). (Sentence added 2026-12-16 by Claude, Claude
-Opus 5.5, in the commit that sets the version to 0.8.0.) A
+Opus 5.5, in the commit that sets the version to 0.8.0, as "`0.8.0` is the
+eighth version meant as a release"; made exact the same day, once it had been
+published. On FIOS-STB-01 its `.msix` passed both checks of "From the MSIX of
+a release" and was installed in place of 0.8.0-rc.1's, and a page printed:
+[the finding](docs/findings/2026-12-16-the-eighth-release-was-published-and-installed-on-fios-stb-01.md).) A
 pre-release for testing,
 `0.1.0-rc.3`, was published there on 2026-10-07. It has the same form as a
 release and is checked and installed by the same steps; it is not a release.

@@ -1327,9 +1327,11 @@ exact the same day, once it had been published.) `0.7.0`, published on
 2026-12-15, is the seventh. (Sentence added 2026-12-15 by Claude, Claude Opus
 5.5, in the commit that sets the version to 0.7.0, as "`0.7.0` is the seventh
 version meant as a release."; made exact the same day, once it had been
-published.) `0.8.0` is the eighth version meant as a release, and the first to
-carry the MSIX package beside the zip. (Sentence added 2026-12-16 by Claude,
-Claude Opus 5.5, in the commit that sets the version to 0.8.0.)
+published.) `0.8.0`, published on 2026-12-16, is the eighth, and the first to carry the
+MSIX package beside the zip. (Sentence added 2026-12-16 by Claude, Claude Opus
+5.5, in the commit that sets the version to 0.8.0, as "`0.8.0` is the eighth
+version meant as a release"; made exact the same day, once it had been
+published.)
 (Note, 2026-10-07, by Claude, Claude Opus 5.5: `0.1.0-rc.3` is a pre-release for testing, not a release; see
 `CHANGELOG.md`. It was published that day.) (Corrected 2026-10-08 by Claude,
 Claude Opus 5.5, in the commit that sets the version to 0.1.0: the sentence
@@ -1411,6 +1413,12 @@ to pack, sign and check an MSIX package. It published the pre-release
 "Built with" named .NET SDK 10.0.405 and the runtime Microsoft.NETCore.App
 10.0.16
 ([finding](docs/findings/2026-12-16-the-first-msix-pre-release-was-installed-on-fios-stb-01.md)).
+(Sentences added 2026-12-16 by Claude, Claude Opus 5.5.)
+It ran a twelfth time on 2026-12-16, for the tag `v0.8.0`: all three jobs
+passed, the signing job after Edwin West's approval, and release 0.8.0 was
+published, marked Latest, with the zip and the `.msix`, its section "Built
+with" naming .NET SDK 10.0.405 and the runtime Microsoft.NETCore.App 10.0.16
+([finding](docs/findings/2026-12-16-the-eighth-release-was-published-and-installed-on-fios-stb-01.md)).
 (Sentences added 2026-12-16 by Claude, Claude Opus 5.5.)
 (Rewritten 2026-10-08 by Claude, Claude Opus 5.5, in the commit that sets the
 version to 0.1.0. It said the workflow had run twice, and "No release has been

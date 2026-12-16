@@ -110,7 +110,8 @@ demands of people doing it a favour.
 published on 2026-10-11, the second, `0.3.0`, published on 2026-10-15, the
 third, `0.4.0`, published on 2026-10-20, the fourth, `0.5.0`, published on
 2026-10-25, the fifth, `0.6.0`, published on 2026-10-30, the sixth, `0.7.0`,
-published on 2026-12-15, the seventh, and `0.8.0`, the eighth.**
+published on 2026-12-15, the seventh, and `0.8.0`,
+published on 2026-12-16, the eighth.**
 (`0.8.0` added 2026-12-16 by Claude, Claude Opus 5.5, in the commit that sets
 the version to 0.8.0, before the tag.)
 Releases are published by the release workflow, from a tag, on this
@@ -120,7 +121,7 @@ below.
 | Version | What it is | Reports about it |
 | --- | --- | --- |
 | `0.8.0-rc.1` | A pre-release for testing, published on 2026-12-16, the first to carry the MSIX package beside the zip. Its service is the code of `0.7.0`. (Row added 2026-12-16 by Claude, Claude Opus 5.5, in the commit that sets this version, before the tag; "published on 2026-12-16" added after it was.) | Not covered. Reports about the MSIX package are welcome all the same; `0.8.0`, if it follows, will be compiled from the same code. |
-| `0.8.0` | The eighth release, the first to carry the MSIX package beside the zip. Its service is the code of `0.7.0`. (Row added 2026-12-16 by Claude, Claude Opus 5.5, in the commit that sets this version, before the tag.) | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
+| `0.8.0` | The eighth release, published on 2026-12-16, the first to carry the MSIX package beside the zip. Its service is the code of `0.7.0`. (Row added 2026-12-16 by Claude, Claude Opus 5.5, in the commit that sets this version, before the tag.) | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
 | `0.7.0` | The seventh release, published on 2026-12-15. | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
 | `0.6.0` | The sixth release, published on 2026-10-30. It has a problem that `0.7.0` corrects, seen on a machine: it asks the printer from port 5353 and takes only an answer sent by multicast, so a printer behind a network device that does not pass IPv4 multicast to the service's machine is never found (`REQ-RES-014`). `README.md`, "Known problems", says more. | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
 | `0.5.0` | The fifth release, published on 2026-10-25. It has four problems that `0.6.0` corrects, each found in the code and none seen to happen on a machine: a lookup takes a response sent by unicast, or from a port other than 5353, as its answer (`REQ-RES-012`), and believes an answer for as long as its TTL says, however long (`REQ-RES-013`); the conflict check on the client network reads such a response (`REQ-ADV-030`); and the probe keeps any DNS response that reaches it (`REQ-SEC-018`). `README.md`, "Known problems", says more. It also has the problem of `0.6.0` that `0.7.0` corrects. | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
