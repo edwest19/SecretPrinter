@@ -203,6 +203,34 @@ internal static class PrinterReachabilityTests
         Assert.False(reachability.IsReachable, "the state must follow the transition");
     }
 
+    [TestCase("A question unanswered after the record's lifetime is over makes the printer unreachable, and is the first of the retries: the next is a second later")]
+    [Requirement("REQ-RES-008")]
+    public static void Silence_past_expiry_is_the_first_retry()
+    {
+        // Added 2026-12-15 by Claude (Anthropic model, Claude Opus 5.5), with
+        // the code: the watch now asks a record that ran out unasked before any
+        // verdict, and that question must not be followed at once by another.
+        var clock = new TestClock(Start);
+        PrinterReachability reachability = Fresh(clock);
+
+        clock.MoveTo(Start + TimeSpan.FromSeconds(200));
+        DateTimeOffset asked = clock.GetUtcNow();
+
+        Assert.Equal(
+            ReachabilityTransition.BecameUnreachable,
+            reachability.RecordSilence(),
+            "the record has run out and the question about it went unanswered");
+        Assert.False(reachability.IsReachable, "the state must follow the transition");
+        Assert.Equal(
+            asked + TimeSpan.FromSeconds(1),
+            reachability.NextQueryDue,
+            "RFC 6762 s5.2: the first two queries at least one second apart");
+
+        clock.MoveTo(reachability.NextQueryDue);
+        DateTimeOffset second = clock.GetUtcNow();
+        reachability.RecordSilence();
+        Assert.Equal(second + TimeSpan.FromSeconds(2), reachability.NextQueryDue, "and the interval doubles from there");
+    }
     [TestCase("An answer part-way through the schedule starts a fresh lifetime")]
     [Requirement("REQ-RES-008")]
     public static void An_answer_resets_the_schedule()

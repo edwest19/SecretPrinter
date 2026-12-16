@@ -75,7 +75,8 @@ Opus 5.5; it becomes the next version's entry when one is made.)
   and only a multicast answer was taken, and behind an access point that does
   not pass IPv4 multicast the printer was never found
   (`docs/findings/2026-12-15-behind-the-access-point-the-printer-answered-the-probe-and-not-the-service.md`).
-- **Shown by tests only.** No build carrying this has run on a network.
+- **The printer is asked before it is withdrawn when the watch finds its answer has run out unasked** (REQ-RES-008). After a client-side wait the printer watch started from a startup answer whose 10-second lifetime was over and withdrew the printer at once, for up to four seconds, before asking it; on FIOS-STB-01 that happened after the Wi-Fi was turned off and on and after a start with the Wi-Fi off (`docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md`). Now it asks first, and withdraws the printer only if that question goes unanswered; the next question then follows a second later.
+- **Run on a network:** a build of `795175f` (everything above but the last entry) on FIOS-STB-01 on 2026-12-15: the printer was found behind the access point and an iPhone printed after a fresh start, after the Wi-Fi was turned off and on, and after a start with the Wi-Fi off.
 
 ## [0.6.0] - 2026-10-30
 

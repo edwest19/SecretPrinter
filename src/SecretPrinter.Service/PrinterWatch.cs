@@ -28,6 +28,15 @@
 // 2026-10-22, for REQ-RES-011. See "When the printer is heard without being
 // asked" below. Reviewed by a human before merge.
 //
+// A record that ran out with no question asked in its lifetime is now asked
+// about before any verdict, by Claude (Anthropic model, Claude Opus 5.5) at the
+// direction of Edwin West, 2026-12-15, for REQ-RES-008. Until then the watch
+// held the printer unreachable at once, which after a client-side wait
+// (REQ-LIF-010) and with answers that last 10 seconds (REQ-RES-014) withdrew
+// it for up to four seconds on FIOS-STB-01. See
+// docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md.
+// Reviewed by a human before merge.
+//
 // Purpose:
 //   Keeps PrinterReachability fed. It waits until a query is due, asks, reports
 //   the outcome, and logs the two moments that matter: the printer going quiet,
@@ -297,6 +306,18 @@ public sealed class PrinterWatch
                 return;
             }
 
+            // AI-generated (Claude): the record has run out with no question
+            // put to the printer in its lifetime - the watch started from an
+            // answer already that old, or woke late. The printer is asked
+            // first; RecordSilence holds it unreachable if that goes
+            // unanswered (REQ-RES-008). See
+            // docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md.
+            if (RanOutUnasked())
+            {
+                await AskAsync(cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             await ReportAsync(_reachability.Tick(), cancellationToken).ConfigureAwait(false);
 
             if (_clock.GetUtcNow() < _reachability.NextQueryDue)
@@ -421,6 +442,18 @@ public sealed class PrinterWatch
             await ReportAsync(_reachability.RecordDemandAnswer(answer), cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// True when the printer is held reachable on a record whose lifetime is
+    /// over, and no question was put to it in that lifetime.
+    /// </summary>
+    [Requirement("REQ-RES-008",
+        "When the record has reached 100% of its lifetime with no question put to the printer in it, asks the "
+        + "printer once before any verdict; the printer is held unreachable only if that question goes unanswered.")]
+    private bool RanOutUnasked() =>
+        _reachability.IsReachable
+        && _reachability.UnansweredQueries == 0
+        && _clock.GetUtcNow() >= _reachability.RecordExpiresAt;
 
     private async Task AskAsync(CancellationToken cancellationToken)
     {
