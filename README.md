@@ -974,6 +974,9 @@ How print jobs are moved.
 | REQ-DIST-009 | MUST | A requirement counts as tested only when a test carrying its identifier is recorded as having passed in a test-results file. A marker on a test that was skipped or failed does not count. |
 | REQ-DIST-010 | MUST | Test results are accepted only when the assemblies they were produced against are byte-identical to those being checked. Results describing code that has since been rebuilt are refused. |
 | REQ-DIST-011 | MUST | Release artifacts run without the .NET SDK or a separately installed .NET runtime. The service, and every tool the operating documentation tells someone using a release to run, are published self-contained. |
+| REQ-DIST-012 | MUST | The MSIX package (`packaging/msix/Package.appxmanifest`) declares exactly two capabilities, `runFullTrust` and `packagedServices`, and one `windows.service` extension under its application. That extension starts `SecretPrinter.Service.exe` as `localService`, with `StartupType` `auto` and the arguments `--config C:\ProgramData\SecretPrinter\secretprinter.json --log-file C:\ProgramData\SecretPrinter\secretprinter.log --service`. (Added 2026-12-16 by Claude, Claude Opus 5.5, at the direction of Edwin West, for the packaged-service trial. The package is unsigned and is not a release; `docs/operating.md`, "As an MSIX package", says how it is tried.) |
+| REQ-DIST-013 | MUST | The MSIX package is x64 only, its publisher is `CN=Edwin West, O=Edwin West, L=Huntington, S=ny, C=US`, and its version is the version in `Directory.Build.props`, without any pre-release suffix, with `.0` added. (Added 2026-12-16, as REQ-DIST-012.) |
+| REQ-DIST-014 | MUST | Continuous integration makes the unsigned MSIX package on every push and pull request, with `scripts/New-Msix.ps1`, and fails unless `scripts/Test-Msix.ps1` finds it meets REQ-DIST-012 and REQ-DIST-013. (Added 2026-12-16, as REQ-DIST-012.) |
 
 ## 11. How to validate this README against the code
 
@@ -1238,6 +1241,9 @@ SecretPrinter/
 ├── run-tests.ps1                      Build, run every suite, save results [done]
 ├── run-speccheck.ps1                  Run SpecCheck on those results     [done]
 ├── publish-release.ps1                Publish the release folder         [done]
+├── packaging/msix/Package.appxmanifest  MSIX manifest, service trial    [trial]
+├── scripts/New-Msix.ps1               Make the unsigned MSIX             [trial]
+├── scripts/Test-Msix.ps1              Check a packed MSIX                [trial]
 │
 ├── docs/
 │   ├── architecture.md                Design rationale in depth

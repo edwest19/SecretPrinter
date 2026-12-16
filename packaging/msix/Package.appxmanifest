@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Package.appxmanifest
+
+  Written by Claude (Anthropic model, Claude Opus 5.5) at the direction of
+  Edwin West, 2026-12-16, for the SecretPrinter project. Reviewed by a human
+  before merge.
+
+  The MSIX package of the service, for the packaged-service trial (README
+  REQ-DIST-012 to REQ-DIST-014). scripts/New-Msix.ps1 copies it, as
+  AppxManifest.xml, into a folder that holds the release folder made by
+  publish-release.ps1, and packs that folder. ManifestRulesTests in
+  tests/SecretPrinter.Service.Tests reads this file and fails on any change to
+  the rules below; scripts/Test-Msix.ps1 checks the packed copy.
+
+  What it declares, and nothing else:
+    - runFullTrust, which every desktop program in a package needs.
+    - packagedServices, which Microsoft's page on desktop6:Service says the
+      element needs; with StartAccount localService it is the only one
+      (localSystemServices is for LocalSystem, which SecretPrinter never uses:
+      docs/operating.md, "Do not omit obj=").
+    - One windows.service extension: SecretPrinter.Service.exe, started
+      automatically as NT AUTHORITY\LocalService, with the same arguments the
+      sc.exe line of docs/operating.md gives it. Its configuration and log stay
+      in C:\ProgramData\SecretPrinter, which uninstalling the package does not
+      remove, as Edwin West chose on 2026-12-15.
+
+  The application entry is there because a package needs one to carry the
+  extension; AppListEntry="none" keeps it out of the Start menu. The version
+  is Directory.Build.props's version with ".0" added; ManifestRulesTests
+  checks that the two agree.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  IgnorableNamespaces="uap rescap desktop6">
+
+  <Identity
+    Name="7eada717-64ac-4abb-9b48-8fcd37920834"
+    Publisher="CN=Edwin West, O=Edwin West, L=Huntington, S=ny, C=US"
+    Version="0.7.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>SecretPrinter</DisplayName>
+    <PublisherDisplayName>Edwin West</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.18362.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="SecretPrinter" Executable="SecretPrinter.Service.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="SecretPrinter"
+        Description="Offers an AirPrint printer from one network on another."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="none" />
+      <Extensions>
+        <desktop6:Extension Category="windows.service" Executable="SecretPrinter.Service.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop6:Service Name="SecretPrinter" StartupType="auto" StartAccount="localService" Arguments="--config C:\ProgramData\SecretPrinter\secretprinter.json --log-file C:\ProgramData\SecretPrinter\secretprinter.log --service" />
+        </desktop6:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="packagedServices" />
+  </Capabilities>
+
+</Package>

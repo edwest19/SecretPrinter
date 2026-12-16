@@ -177,3 +177,39 @@ jobs:
           path: artifacts/
           if-no-files-found: warn
           retention-days: 30
+
+  # The unsigned MSIX of the packaged-service trial, built and checked on every
+  # push and pull request (README REQ-DIST-014). Added 2026-12-16 by Claude
+  # (Anthropic model, Claude Opus 5.5) at the direction of Edwin West, as step 4
+  # of the plan for Task 11 he approved that day. It signs nothing and uploads
+  # nothing: the package exists here only to be checked by scripts/Test-Msix.ps1.
+  # makeappx.exe comes from the Windows SDK installed on the runner image, not
+  # from a package.
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Make the unsigned MSIX
+        shell: pwsh
+        run: ./scripts/New-Msix.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'msix')
+
+      - name: Check the MSIX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Get-ChildItem -Path (Join-Path $env:RUNNER_TEMP 'msix') -Filter '*.msix'
+          if (@($package).Count -ne 1) { throw "Expected one .msix, found $(@($package).Count)." }
+          ./scripts/Test-Msix.ps1 -Path $package.FullName
+          "MSIX check passed: $($package.Name), SHA-256 $((Get-FileHash $package.FullName -Algorithm SHA256).Hash)" |
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY

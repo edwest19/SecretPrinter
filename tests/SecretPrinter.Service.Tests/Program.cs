@@ -63,6 +63,10 @@
 // ProbeRepliesTests registered by Claude (Anthropic model, Claude Opus 5.5) at
 // the direction of Edwin West, 2026-10-28, for REQ-SEC-018. Reviewed by a human
 // before merge.
+//
+// ManifestRulesTests registered by Claude (Anthropic model, Claude Opus 5.5) at
+// the direction of Edwin West, 2026-12-16, for REQ-DIST-012 and REQ-DIST-013.
+// Reviewed by a human before merge.
 // -----------------------------------------------------------------------------
 
 using SecretPrinter.TestKit;
@@ -113,6 +117,7 @@ internal static class Program
             typeof(AdapterWatchTests),
             typeof(ClientAdapterWatchTests),
             typeof(ShutdownTests),
-            typeof(ProgramVersionTests));
+            typeof(ProgramVersionTests),
+            typeof(ManifestRulesTests));
     }
 }

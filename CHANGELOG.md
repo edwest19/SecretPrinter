@@ -48,6 +48,23 @@ was published on 2026-10-07. Later the same day, once 0.1.0 had been
 published, "is the first version meant as a release" became "is the first
 release", and the sentence saying when it was published was added.)
 
+## [Unreleased]
+
+- **An MSIX package of the service, as a trial** (REQ-DIST-012 to
+  REQ-DIST-014). `packaging/msix/Package.appxmanifest` declares the
+  capabilities `runFullTrust` and `packagedServices` and one service,
+  `SecretPrinter`, started automatically as `LocalService` with the arguments
+  of the `sc.exe` line in `docs/operating.md`, so its configuration and log
+  stay in `C:\ProgramData\SecretPrinter`. `scripts/New-Msix.ps1` makes the
+  package, unsigned, from the release folder; `scripts/Test-Msix.ps1` checks
+  it; CI does both on every pull request. The package is not a release, and
+  releases are still the signed zip. No code of the service changed.
+- **Tests.** `ManifestRulesTests`, 3 tests in `SecretPrinter.Service.Tests`.
+- **Not shown yet.** Whether Windows registers and runs the packaged service,
+  whether it may write its log in `C:\ProgramData\SecretPrinter` from the
+  package, and whether removing the package removes the service. The trial in
+  `docs/operating.md`, "As an MSIX package", is to find out.
+
 ## [0.7.0] - 2026-12-15
 
 The seventh version of SecretPrinter meant as a release. The service now asks
