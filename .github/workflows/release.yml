@@ -56,7 +56,10 @@
 #   timestamped. The release then carries the zip and the .msix, each with a
 #   .sha256 file. (Added 2026-12-16 by Claude (Anthropic model, Claude Opus
 #   5.5) at the direction of Edwin West, for Task 12. Not yet run on GitHub
-#   when this was written: the next tag is its first run.)
+#   when this was written: the next tag is its first run.) (It first ran on
+#   2026-12-16, run 49865477516 for v0.8.0-rc.1, and passed; recorded in
+#   docs/findings/2026-12-16-the-first-msix-pre-release-was-installed-on-fios-stb-01.md.
+#   Comments only; no step changed.)
 #
 # Actions used, each pinned to an exact commit so that a later change to an
 # action cannot alter a release unnoticed. None of them ends up in a release.

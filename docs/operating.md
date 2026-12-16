@@ -1429,9 +1429,12 @@ Verified on FIOS-STB-01, 2026-09-19.
 ### From the MSIX of a release
 
 *Added 2026-12-16 by Claude (Anthropic model, Claude Opus 5.5) at the
-direction of Edwin West, for README REQ-DIST-015 and REQ-DIST-016. No release
-has carried an `.msix` yet, so nothing in this section has been run on one;
-the first is to be `0.8.0-rc.1`, and a finding will record what it showed.*
+direction of Edwin West, for README REQ-DIST-015 and REQ-DIST-016. Run on
+2026-12-16 on FIOS-STB-01 with `0.8.0-rc.1`, the first release to carry an
+`.msix`: every step below, a restart, and removing and installing again
+([the finding](findings/2026-12-16-the-first-msix-pre-release-was-installed-on-fios-stb-01.md)).
+The check in step 4 was corrected after that run: two of its commands printed
+less than they should have.*
 
 From the version after 0.7.0 a release carries, beside the zip,
 `SecretPrinter-<version>-win-x64.msix` and its `.sha256` file. The package
@@ -1472,12 +1475,15 @@ Add-AppxPackage -Path ".\SecretPrinter-0.8.0-rc.1-win-x64.msix"
 **4. Check.** Run as Administrator:
 
 ```powershell
-Get-AppxPackage -Name 7eada717-64ac-4abb-9b48-8fcd37920834 | Select-Object Name, Version, InstallLocation, SignatureKind; sc.exe qc SecretPrinter; Get-Service SecretPrinter | Format-Table Name, Status -AutoSize; Get-NetFirewallPortFilter | Where-Object LocalPort -in 5353, 631 | Get-NetFirewallRule | Format-Table DisplayName, Enabled, Profile, Direction, Action -AutoSize; Select-String -Path C:\ProgramData\SecretPrinter\secretprinter.log -Pattern 'SecretPrinter.Service version|Announced' | Select-Object -Last 2 | ForEach-Object { $_.Line }
+Get-AppxPackage -Name 7eada717-64ac-4abb-9b48-8fcd37920834 | Format-List Name, Version, InstallLocation, SignatureKind; sc.exe qc SecretPrinter; Get-Service SecretPrinter | Format-Table Name, Status -AutoSize; Get-NetFirewallRule -DisplayName SecretPrinter | ForEach-Object { $f = $_ | Get-NetFirewallPortFilter; '{0} {1} {2} {3} {4}' -f $_.Enabled, $_.Profile, $_.Direction, $f.Protocol, $f.LocalPort }; Select-String -Path C:\ProgramData\SecretPrinter\secretprinter.log -Pattern 'SecretPrinter.Service version|Announced\. Answering' | Select-Object -Last 2 | ForEach-Object { $_.Line }
 ```
 
 `SignatureKind` should not be `None`, the service `Running` as
-`NT AUTHORITY\LocalService`, the two rules listed and enabled, and the last
-version line should carry the release's version. Then print a page.
+`NT AUTHORITY\LocalService`, and the rules should read
+`True Private Inbound UDP 5353` and `True Private Inbound TCP 631`: Windows
+names both `SecretPrinter`, after the package. The version line should carry
+the release's version, followed by `Announced. Answering queries.` Then
+print a page.
 
 **Updating.** Install the newer `.msix` the same way, after step 1. Windows
 does not install a package over one of the same version: to go from
@@ -1490,7 +1496,9 @@ first.
 Get-AppxPackage -Name 7eada717-64ac-4abb-9b48-8fcd37920834 | Remove-AppxPackage; sc.exe query SecretPrinter
 ```
 
-`sc.exe` should report error 1060. `C:\ProgramData\SecretPrinter` is left; to
+`sc.exe` should report error 1060, and the two `SecretPrinter` firewall rules
+are gone with the package (`Get-NetFirewallRule -DisplayName SecretPrinter`
+finds none). `C:\ProgramData\SecretPrinter` is left; to
 go back to the zip, follow "As a Windows service" and remake the two firewall
 rules.
 
