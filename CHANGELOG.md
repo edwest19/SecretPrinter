@@ -33,7 +33,9 @@ published.) `0.5.0`, published on 2026-10-25, is the fifth. (Sentence added
 same day, once 0.5.0 had been published.) `0.6.0`, published on 2026-10-30,
 is the sixth. (Sentence added 2026-10-30 by Claude, Claude Opus 5.5, in the
 commit that sets the version to 0.6.0, as "`0.6.0` is the sixth version meant
-as a release."; made exact the same day, once 0.6.0 had been published.) Every
+as a release."; made exact the same day, once 0.6.0 had been published.)
+`0.7.0` is the seventh version meant as a release. (Sentence added 2026-12-15
+by Claude, Claude Opus 5.5, in the commit that sets the version to 0.7.0.) Every
 version
 below `0.1.0` is a pre-release or a trial, not a release: `0.1.0-rc.3` was published on
 2026-10-07 for testing, and nothing was published for `0.1.0-rc.1` or
@@ -44,39 +46,120 @@ was published on 2026-10-07. Later the same day, once 0.1.0 had been
 published, "is the first version meant as a release" became "is the first
 release", and the sentence saying when it was published was added.)
 
-## Unreleased
+## [0.7.0] - 2026-12-15
 
-On `main`, not in any release yet. (Section added 2026-12-15 by Claude, Claude
-Opus 5.5; it becomes the next version's entry when one is made.)
+The seventh version of SecretPrinter meant as a release. The service now asks
+the printer by unicast, from a socket of each question's own, so a printer
+behind a network device that does not pass IPv4 multicast is found. A
+client-side adapter that is not usable at startup is waited for, and one that
+drops or changes makes the service start over in the same process. Nothing in
+how it is installed or configured changes.
 
+- **Before you install it,** read two sections of `README.md`: "Read this
+  before installing" and, under it, "Known problems". This software was written
+  by an AI, Claude, directed by one person, and has had no outside security
+  review. Every measurement of it on a network was made in one household, with
+  one printer model, an Epson ET-3760, and almost always an iPhone as the
+  client.
+
+- **The printer is asked by unicast** (`REQ-RES-014`). Every question the
+  service puts to the printer, at startup, from the printer watch and for a
+  relayed job, is sent from a socket of its own, bound to the printer-side
+  address on a port Windows chooses, with the unicast-response bit set, and
+  the printer answers it by unicast (RFC 6762 section 6.7). A lookup takes only
+  an answer that reached that socket, from port 5353, from the printer-side
+  network, with its question's identifier (`REQ-RES-012`, changed). The socket
+  on port 5353 now only hears what the printer multicasts on its own
+  (`REQ-RES-011`). Until now the questions went from port 5353 and only a
+  multicast answer was taken, so behind an access point that does not pass
+  IPv4 multicast the printer was never found; `0.1.0` to `0.6.0` do so
+  (`docs/findings/2026-12-15-behind-the-access-point-the-printer-answered-the-probe-and-not-the-service.md`).
+  Such answers carry a TTL of 10 seconds, so while the printer is reachable
+  the service asks it about every 8 seconds. The answers come back to a
+  temporary port, not to 5353; `docs/operating.md` says which firewall setting
+  to check.
 - **A client-side adapter that is not usable at startup is waited for**
-  (REQ-LIF-010). Until now one that was down, held no address or held two was
-  refused when the configuration was loaded, and the service did not start.
-  Each client-side adapter must still exist by name.
+  (`REQ-LIF-010`). Until now one that was down, held no address or held two
+  was refused when the configuration was loaded, and the service did not
+  start; `0.1.0` to `0.6.0` do so. Each client-side adapter must still exist by
+  name.
 - **A client-side adapter that drops or changes makes the service start over
-  in the same process** (REQ-LIF-011). It is examined every 5 seconds; when it
-  is not usable, or comes back with another IPv4 address, index or set of
+  in the same process** (`REQ-LIF-011`). It is examined every 5 seconds; when
+  it is not usable, or comes back with another IPv4 address, index or set of
   link-local addresses, the service logs the change, withdraws as at a stop,
   and starts again from the printer-side wait. Until now the client-side
   addresses were read once at startup and a change needed a restart. The
-  service still never reconnects an adapter itself (REQ-SEC-007).
-- **Why:** Edwin West decided on 2026-12-15 to connect the printer to the
-  client network by cable and make the machine's Wi-Fi the client side
+  service still never reconnects an adapter itself (`REQ-SEC-007`).
+- **The printer is asked before it is withdrawn when its answer has run out
+  unasked** (`REQ-RES-008`). After a client-side wait, the printer watch
+  started from the startup answer, whose 10-second lifetime was already over,
+  and withdrew the printer before asking it; it was offered again within four
+  seconds. Now, when the record has reached the end of its lifetime with no
+  question put to the printer in it, the printer is asked once first, and
+  withdrawn only if that question goes unanswered; the next question then
+  follows a second later.
+- **Why these changes.** On 2026-12-15 Edwin West moved the printer behind an
+  access point on the machine's Ethernet, as the printer side, and made the
+  machine's Wi-Fi the client side
   (`docs/findings/2026-12-15-the-printer-stopped-answering-while-its-network-answered.md`).
-- **The printer is asked by unicast** (REQ-RES-014). Every question is sent
-  from a socket of its own, bound to the printer-side address on a port
-  Windows chooses, with the unicast-response bit set, and the printer answers
-  it by unicast (RFC 6762 §6.7). A lookup takes only an answer that reached
-  that socket, from port 5353, from the printer-side network, with its
-  question's identifier (REQ-RES-012, changed). The socket on port 5353 only
-  hears what the printer multicasts on its own (REQ-RES-011). Such answers
-  carry a TTL of 10 seconds, so while the printer is reachable the service
-  asks it about every 8 seconds. Until now the questions went from port 5353
-  and only a multicast answer was taken, and behind an access point that does
-  not pass IPv4 multicast the printer was never found
-  (`docs/findings/2026-12-15-behind-the-access-point-the-printer-answered-the-probe-and-not-the-service.md`).
-- **The printer is asked before it is withdrawn when the watch finds its answer has run out unasked** (REQ-RES-008). After a client-side wait the printer watch started from a startup answer whose 10-second lifetime was over and withdrew the printer at once, for up to four seconds, before asking it; on FIOS-STB-01 that happened after the Wi-Fi was turned off and on and after a start with the Wi-Fi off (`docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md`). Now it asks first, and withdraws the printer only if that question goes unanswered; the next question then follows a second later.
-- **Run on a network:** a build of `795175f` (everything above but the last entry) on FIOS-STB-01 on 2026-12-15: the printer was found behind the access point and an iPhone printed after a fresh start, after the Wi-Fi was turned off and on, and after a start with the Wi-Fi off.
+  The access point does not pass IPv4 multicast, and the Wi-Fi can drop.
+- **Tests.** 29 were added, for 627 in all on the development machine (598 at
+  `0.6.0`). Each change was made test-first: in each pull request the tests
+  were committed before the code, and run without it.
+- **Updating from `0.1.0` to `0.6.0`:** `docs/operating.md`, "Updating an
+  installed service", "From a release". Check the new release first, as below.
+  The configuration file, the service registration, the firewall rules and the
+  data folder are the same as before.
+- **Check it before you install it.** `docs/operating.md`, "Checking a release
+  before you install it", gives two checks that need only PowerShell: the zip's
+  SHA-256 against the `.sha256` file published beside it, and the signature on
+  every program file. SecretPrinter's own files are signed as
+  `CN=Edwin West, O=Edwin West, L=Huntington, S=ny, C=US`. A SecretPrinter file
+  that is unsigned, or signed under any other name, is not from this project.
+- **The .NET runtime inside it** is the one the build machine's SDK supplied,
+  and a fix to it arrives only in a new release. In the release notes GitHub
+  shows, the section "Built with" after this entry names it, and so does
+  `SecretPrinter.Service.runtimeconfig.json` in the folder. This entry does not
+  say what this build will carry. The one package SecretPrinter declares,
+  `System.ServiceProcess.ServiceController`, is unchanged since `0.6.0`.
+- **Where it has run.** The changes since `0.6.0` have run in tests on the
+  development machine, on Windows, and in CI. They have also run in two builds
+  from source, each made on FIOS-STB-01, which runs Windows 10, by
+  `publish-release.ps1`, not signed, and installed in turn as the service
+  there, with the printer behind the access point:
+  - A build of `795175f`, carrying everything above but the last change, on
+    2026-12-15. The printer was found, and an iPhone printed after a fresh
+    start, after the Wi-Fi was turned off and on, and after a start with the
+    Wi-Fi off. After the last two the printer was withdrawn and offered again
+    within four seconds, which the last change corrects. One print job of
+    four failed when the printer closed its connection; why is not
+    established. The firewall setting `AllowUnicastResponseToMulticast` was
+    `NotConfigured` on every profile, and the printer's unicast answers came
+    through
+    (`docs/findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md`).
+  - A build of `048b330`, carrying everything above, from 01:30Z on
+    2026-12-16 (the evening of 2026-12-15 by the household's clock). The log
+    Edwin West pasted shows the printer announced at 01:30:04Z, no line
+    saying it was unreachable, withdrawn or restored, and four
+    print jobs from an iPhone relayed over TLS 1.2 with the pin matching and
+    completed. By Edwin West's account the Wi-Fi was turned off and on, and
+    the service was started with the Wi-Fi off, and both worked; the log of
+    those two was not pasted. That build carries .NET 10.0.12, the runtime
+    the SDK on FIOS-STB-01 supplied, not the one this release carries.
+
+  Which versions of Windows it can run on: `README.md`, open question 10.
+- **What has not been shown,** at the time this entry is written:
+  - This build itself. When this is written nobody has downloaded it, checked
+    it or run it.
+  - The service asking the printer about every 8 seconds while it is
+    reachable: shown by tests, not seen in a log.
+  - Why one print job failed on 2026-12-15 when the printer closed its
+    connection.
+  - Any printer but the one model, any household but one, and any client but
+    one iPhone and, once, a second device.
+- **Reporting a problem.** Security problems go to the repository's private
+  vulnerability reporting, as `SECURITY.md` says, and not to a public issue. No
+  response-time commitment is offered.
 
 ## [0.6.0] - 2026-10-30
 

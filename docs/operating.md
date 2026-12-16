@@ -370,6 +370,12 @@ and a note on the probe of 0.6.0 run on FIOS-STB-01
 ([finding](findings/2026-10-30-the-sixth-release-was-published-and-installed-on-fios-stb-01.md)).
 Reviewed by a human before merge.*
 
+*Under "Where the program comes from", the sentence on `0.7.0` added, and
+under "As a Windows service", the sentences on REQ-LIF-010 and REQ-LIF-011
+brought up to date, by Claude (Anthropic model, Claude Opus 5.5) at the
+direction of Edwin West, 2026-12-15, in the commit that sets the version to
+0.7.0. Reviewed by a human before merge.*
+
 Everything an operator has to do by hand, and why the software does not do it
 for them.
 
@@ -398,7 +404,8 @@ visible on a second segment. That is why it confines itself to printing.
 and `0.1.0`, published on 2026-10-08, is the first. `0.2.0`, published on
 2026-10-11, is the second. `0.3.0`, published on 2026-10-15, is the third.
 `0.4.0`, published on 2026-10-20, is the fourth. `0.5.0`, published on
-2026-10-25, is the fifth. `0.6.0`, published on 2026-10-30, is the sixth. A
+2026-10-25, is the fifth. `0.6.0`, published on 2026-10-30, is the sixth.
+`0.7.0` is the seventh version meant as one. A
 pre-release for testing,
 `0.1.0-rc.3`, was published there on 2026-10-07. It has the same form as a
 release and is checked and installed by the same steps; it is not a release.
@@ -1074,14 +1081,20 @@ service waited, logging why, and offered the printer three seconds after the
 adapter became usable, with no restart
 ([the finding](findings/2026-10-06-a-signed-service-was-updated-started-at-boot-and-uninstalled.md)).
 A boot at which the client-side adapter is not yet ready has not been measured.
-Since REQ-LIF-010 (2026-12-15, on `main` after `0.6.0`; no release carries it
-yet) the service waits for it too, after the printer has answered, and logs
+Since REQ-LIF-010 (2026-12-15; release `0.7.0` is the first to carry it) the
+service waits for it too, after the printer has answered, and logs
 `Waiting for the client-side interface:` with the reason; releases up to
 `0.6.0` refuse to start instead. Once running, a client-side adapter that
 drops or changes address makes the service log the change and start over in
 the same process (REQ-LIF-011): it withdraws, waits for the printer and the
 client side again, probes and announces. It does not reconnect the Wi-Fi.
-Shown by tests only. (Added 2026-12-15 by Claude, Claude Opus 5.5.)
+Shown by tests, and run on FIOS-STB-01 on 2026-12-15 in builds from source of
+`795175f` and `048b330`: after the Wi-Fi was turned off and on, and after a
+start with the Wi-Fi off, the printer was offered again and an iPhone printed
+([finding](findings/2026-12-15-the-build-of-795175f-printed-from-behind-the-access-point.md)).
+(Added 2026-12-15 by Claude, Claude Opus 5.5. Changed the same day in the
+commit that sets the version to 0.7.0: it said "on `main` after `0.6.0`; no
+release carries it yet" and "Shown by tests only.")
 
 **If the service fails after it has started, it stops and its process ends.**
 Changed in the code on 2026-10-07, and run under Windows on 2026-10-08. When
