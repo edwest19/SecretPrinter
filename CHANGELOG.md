@@ -48,38 +48,53 @@ was published on 2026-10-07. Later the same day, once 0.1.0 had been
 published, "is the first version meant as a release" became "is the first
 release", and the sentence saying when it was published was added.)
 
-## [Unreleased]
+## [0.8.0-rc.1] - 2026-12-16
 
-- **An MSIX package of the service, as a trial** (REQ-DIST-012 to
-  REQ-DIST-014). `packaging/msix/Package.appxmanifest` declares the
-  capabilities `runFullTrust` and `packagedServices` and one service,
+A pre-release, for testing, of the first version of SecretPrinter that comes
+as an MSIX package as well as a zip. The service's code is the same as in
+0.7.0; what is new is how it can be installed. This pre-release is not covered
+by `SECURITY.md`; `0.8.0`, if it follows, will be compiled from the same code.
+
+- **The MSIX package** (REQ-DIST-012 to REQ-DIST-016). Beside the zip, this
+  release carries `SecretPrinter-0.8.0-rc.1-win-x64.msix` and its `.sha256`
+  file. The package holds the same signed programs as the zip and is itself
+  signed as `CN=Edwin West, O=Edwin West, L=Huntington, S=ny, C=US`, so it
+  installs with `Add-AppxPackage` and without developer mode. It declares the
+  capabilities `runFullTrust` and `packagedServices`; one service,
   `SecretPrinter`, started automatically as `LocalService` with the arguments
   of the `sc.exe` line in `docs/operating.md`, so its configuration and log
-  stay in `C:\ProgramData\SecretPrinter`. `scripts/New-Msix.ps1` makes the
-  package, unsigned, from the release folder; `scripts/Test-Msix.ps1` checks
-  it; CI does both on every pull request. The package is not a release, and
-  releases are still the signed zip. No code of the service changed.
-- **Tests.** `ManifestRulesTests`, 3 tests in `SecretPrinter.Service.Tests`.
-- **Where it has run.** On 2026-12-16 the unpacked package was registered with
-  developer mode on, on the development machine and on FIOS-STB-01. Windows
-  made the service as declared, it wrote its log in
-  `C:\ProgramData\SecretPrinter`, on FIOS-STB-01 it announced the printer and
-  opened an iPhone's connections to the printer over TLS (no page is shown to have printed through it; the page printed that day went through release 0.7.0, put back afterwards), and removing the package removed the
-  service. See
+  stay in `C:\ProgramData\SecretPrinter` and removing the package leaves them;
+  and two inbound firewall rules for the service program, UDP 5353 and TCP 631
+  on private networks, which follow the program wherever Windows installs it.
+- **How to install, check, update and remove it.** `docs/operating.md`, "From
+  the MSIX of a release". A service installed from the zip must be removed
+  first. The package's version is `0.8.0.0`, and so will `0.8.0`'s be: Windows
+  does not install a package over one of the same version, so remove this one
+  before installing `0.8.0`.
+- **The zip** is made and signed as in every release before, and is checked
+  the same way (`docs/operating.md`, "Checking a release before you install
+  it").
+- **How it is built.** The release workflow packs the signed folder with
+  `scripts/New-Msix.ps1`, checks the package with `scripts/Test-Msix.ps1`,
+  signs it with Artifact Signing, and fails unless `signtool verify /pa`
+  finds it validly signed, issued to Edwin West and timestamped. CI makes and
+  checks an unsigned package on every pull request.
+- **Tests.** `ManifestRulesTests`, 4 tests in `SecretPrinter.Service.Tests`,
+  for 631 in all.
+- **Where it has run.** An unsigned package of the same manifest, without the
+  firewall rules, was registered with developer mode on, on 2026-12-16, on the
+  development machine and on FIOS-STB-01: Windows made the service as
+  declared, it wrote its log in `C:\ProgramData\SecretPrinter`, on
+  FIOS-STB-01 it announced the printer and opened an iPhone's connections to
+  the printer over TLS, and removing the package removed the service. No page
+  is shown to have printed through it. See
   `docs/findings/2026-12-16-the-service-ran-from-an-msix-package-on-two-machines.md`.
-  `docs/operating.md` now says to point the firewall rules at the package's
-  program, and that packing needs the Windows SDK and registering does not.
-- **Not shown yet.** A signed `.msix` installed from the file, a start at boot
-  from the package, and an update.
-- **The MSIX in releases** (REQ-DIST-015, REQ-DIST-016). The manifest now
-  declares the two inbound firewall rules, UDP 5353 and TCP 631 on private
-  networks, for the service program wherever Windows installs it. The release
-  workflow packs the signed folder into an `.msix`, signs the package with
-  Artifact Signing, checks the signature, and publishes it with its `.sha256`
-  beside the zip. `scripts/New-Msix.ps1` gains `-ReleaseFolder`, to pack a
-  folder that already exists. `docs/operating.md` gains "From the MSIX of a
-  release". Not yet run on GitHub.
-- **Tests.** `ManifestRulesTests` gains a fourth test, for REQ-DIST-015.
+- **What has not been shown.** That the release workflow signs an `.msix`
+  (this tag is its first run); that the signed package installs from the file;
+  that Windows creates and removes the firewall rules; that a page prints
+  through the packaged service; that it starts at boot; and an update from one
+  package to the next.
+- **Reporting.** As for every version, see `SECURITY.md`.
 
 ## [0.7.0] - 2026-12-15
 

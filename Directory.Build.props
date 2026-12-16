@@ -104,8 +104,15 @@
          socket of each lookup's own (REQ-RES-014), to wait for a client-side
          adapter that is not usable at startup and start over when one drops
          or changes (REQ-LIF-010, REQ-LIF-011), and to ask the printer before
-         withdrawing it when its answer has run out unasked (REQ-RES-008). -->
-    <Version>0.7.0</Version>
+         withdrawing it when its answer has run out unasked (REQ-RES-008).
+
+         Set to 0.8.0-rc.1 on 2026-12-16 by Claude (Anthropic model, Claude
+         Opus 5.5) at the direction of Edwin West, who chose that day a
+         pre-release first for the first version to carry the MSIX package
+         (REQ-DIST-012 to REQ-DIST-016), whose steps of the release workflow
+         have not yet run. The package's version in
+         packaging/msix/Package.appxmanifest is 0.8.0.0. -->
+    <Version>0.8.0-rc.1</Version>
   </PropertyGroup>
 
   <PropertyGroup>
