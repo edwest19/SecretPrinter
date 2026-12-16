@@ -109,15 +109,15 @@ demands of people doing it a favour.
 **`0.1.0`, published on 2026-10-08, is the first release, `0.2.0`,
 published on 2026-10-11, the second, `0.3.0`, published on 2026-10-15, the
 third, `0.4.0`, published on 2026-10-20, the fourth, `0.5.0`, published on
-2026-10-25, the fifth, `0.6.0`, published on 2026-10-30, the sixth, and `0.7.0`
-the seventh version meant as one.**
+2026-10-25, the fifth, `0.6.0`, published on 2026-10-30, the sixth, and `0.7.0`,
+published on 2026-12-15, the seventh.**
 Releases are published by the release workflow, from a tag, on this
 repository's Releases page and nowhere else, signed under the name given
 below.
 
 | Version | What it is | Reports about it |
 | --- | --- | --- |
-| `0.7.0` | The seventh version meant as a release. | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
+| `0.7.0` | The seventh release, published on 2026-12-15. | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
 | `0.6.0` | The sixth release, published on 2026-10-30. It has a problem that `0.7.0` corrects, seen on a machine: it asks the printer from port 5353 and takes only an answer sent by multicast, so a printer behind a network device that does not pass IPv4 multicast to the service's machine is never found (`REQ-RES-014`). `README.md`, "Known problems", says more. | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
 | `0.5.0` | The fifth release, published on 2026-10-25. It has four problems that `0.6.0` corrects, each found in the code and none seen to happen on a machine: a lookup takes a response sent by unicast, or from a port other than 5353, as its answer (`REQ-RES-012`), and believes an answer for as long as its TTL says, however long (`REQ-RES-013`); the conflict check on the client network reads such a response (`REQ-ADV-030`); and the probe keeps any DNS response that reaches it (`REQ-SEC-018`). `README.md`, "Known problems", says more. It also has the problem of `0.6.0` that `0.7.0` corrects. | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
 | `0.4.0` | The fourth release, published on 2026-10-20. It has the four problems of `0.5.0` that `0.6.0` corrects, and the problem of `0.6.0` that `0.7.0` corrects. | Wanted, as described above, with no response-time commitment. A fix, if one is made, comes as a new release. |
@@ -236,7 +236,10 @@ the commit that sets the version to 0.7.0. Unlike the four of `0.6.0`, it was
 seen on a machine: on 2026-12-15 the service did not find the printer behind
 an access point on FIOS-STB-01. The rows for `0.6.0` to `0.1.0` say nothing
 of the changes to client-side adapters (`REQ-LIF-010`, `REQ-LIF-011`),
-which are new behaviour rather than corrections.)
+which are new behaviour rather than corrections. Later the same day, once 0.7.0
+had been published, "the seventh version meant as one" became "published on
+2026-12-15, the seventh", and "The seventh version meant as a release." in the
+row became "The seventh release, published on 2026-12-15.")
 
 (The first two paragraphs replaced 2026-10-07 by Claude, Anthropic model,
 Claude Opus 5.5, at the direction of Edwin West, who decided that day to
